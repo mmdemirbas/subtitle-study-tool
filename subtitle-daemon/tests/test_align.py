@@ -44,11 +44,15 @@ from __future__ import annotations
 import json
 import re
 import shutil
+import statistics
 import subprocess
+from collections import Counter
 from itertools import combinations
 from pathlib import Path
 
 import pytest
+
+from subtitle_daemon import titles
 
 REPO = Path(__file__).resolve().parents[2]
 ALIGN_JS = REPO / "browser-extension" / "src" / "align.js"
@@ -151,6 +155,74 @@ AMBIGUOUS_EPISODES = {("312172", 1, 1), ("312172", 1, 2), ("312172", 1, 3)}
 # The identity such a file gets: not None, which is "nothing said" and what
 # test_every_file_says_what_it_is guards against, but "no opinion".
 NO_OPINION = "?"
+
+
+# A download whose release names another film than the one it is filed under.
+#
+# OpenSubtitles files a subtitle under the title its uploader chose, so a
+# sidecar's movie_name and imdb_id can be wrong while the release name is
+# right. 5037419 is filed under The Matrix (tt0133093) and named
+# "The.Matrix.Revolutions.2003.REMASTERED...": it lined up with all seven
+# Revolutions files in the cache, at confidence 32.5 to 1080.7, and the test
+# below called that "a different film was shifted without asking" - the
+# aligner was right and the label was wrong. The extension refuses the same
+# file by its name (namesAnotherFilm in daemon.js, 2026-10-24). A sidecar
+# carries no year of its own, so the film's year is the one most releases
+# filed under the same id name, when it is a majority; a release naming a year
+# more than one off it is another film. Over the 157 film downloads with an id
+# and a release on 2026-11-10 that finds two: this one, and 123399, filed
+# under Salt (2010) and named "Hail Ceaser 2016". Neither half can judge such
+# a file, so it gets NO_OPINION.
+def _misfiled(sidecars: dict[str, dict | None]) -> set[str]:
+    years: dict[str, list[int]] = {}
+    said: dict[str, tuple[str, int]] = {}
+    for stem, sidecar in sidecars.items():
+        imdb = str((sidecar or {}).get("imdb_id") or "")
+        release = (sidecar or {}).get("release") or ""
+        if not imdb or not release or EPISODE.match((sidecar or {}).get("movie_name") or ""):
+            continue
+        guessed = titles.guess(release)
+        if guessed.year is None or guessed.season is not None or guessed.episode is not None:
+            continue
+        years.setdefault(imdb, []).append(guessed.year)
+        said[stem] = (imdb, guessed.year)
+    misfiled: set[str] = set()
+    for stem, (imdb, year) in said.items():
+        common, votes = Counter(years[imdb]).most_common(1)[0]
+        if votes * 2 > len(years[imdb]) and abs(year - common) > 1:
+            misfiled.add(stem)
+    return misfiled
+
+
+# A file holding a small part of what its film's other files hold.
+#
+# Two kinds are in the cache. Forced narratives: 122240 and 5086676, Salt, 21
+# and 42 lines where the film's other files hold a median of 996 - only the
+# lines spoken in Russian. And one CD of a multi-CD release: 12534919, the
+# third of three of The Matrix Revolutions, 184 lines against 1069, timed
+# from its own zero. Each is the film in name and not in what the aligner is
+# asked, because a dozen lines against a whole film is scored on a dozen
+# lines: the four weakest pairs the aligner applied by itself on 2026-11-10,
+# at confidence 9.12 to 13.55, all had a Salt forced file in them, under the
+# best different-film pair at 13.91. A quarter of the film's median, among
+# three files or more, sits in a wide gap: those three hold 2.1%, 4.2% and
+# 17.2% of it, and the next file up 40.0%. Neither half can judge such a
+# file, so it gets NO_OPINION.
+PART_OF_FILM = 0.25
+
+
+def _partial(starts: dict[str, list[int]], films: dict[str, str | None]) -> set[str]:
+    members: dict[str, list[str]] = {}
+    for stem, film in films.items():
+        if film and film != NO_OPINION and stem in starts:
+            members.setdefault(film, []).append(stem)
+    partial: set[str] = set()
+    for stems in members.values():
+        if len(stems) < 3:
+            continue
+        median = statistics.median(len(starts[stem]) for stem in stems)
+        partial |= {stem for stem in stems if len(starts[stem]) < PART_OF_FILM * median}
+    return partial
 
 
 def _identity(stem: str, sidecar: dict | None, noted: dict[str, str], series_imdb: dict[str, str]) -> str | None:
@@ -260,6 +332,10 @@ def _corpus() -> tuple[dict[str, list[int]], dict[str, str | None]]:
             series_imdb.setdefault(_same(parsed["series"]) or "", str(sidecar["imdb_id"]))  # type: ignore[index]
     for stem, sidecar in sidecars.items():
         films[stem] = _identity(stem, sidecar, noted, series_imdb)
+    for stem in _misfiled(sidecars):
+        films[stem] = NO_OPINION
+    for stem in _partial(starts, films):
+        films[stem] = NO_OPINION
     for stem, sidecar in sidecars.items():
         if sidecar and sidecar.get("generated"):
             films[stem] = _translated_from(sidecar, sidecars, films)
@@ -335,7 +411,18 @@ def _run_files(files: dict[str, list[int]], pairs: list[tuple[str, str]]) -> dic
         text=True,
         check=True,
     )
-    return json.loads(done.stdout)
+    answers = json.loads(done.stdout)
+    # JSON has no -Infinity. align.js answers a pair with nothing to line up
+    # `confidence: -Infinity, reason: "no-match"`, which arrives here as None -
+    # and the forced-narrative files that came into the cache on 2026-10-27
+    # (122240 and 5086676, Salt: a dozen lines of Russian across a film) give
+    # that answer against nearly everything, 328 pairs, which broke the
+    # comparison of scores below with a TypeError. Only that answer is
+    # restored; any other None stays None and fails where it is used.
+    for answer in answers.values():
+        if answer.get("confidence") is None and answer.get("reason") == "no-match":
+            answer["confidence"] = float("-inf")
+    return answers
 
 
 def _relation(x: str, y: str, films: dict[str, str | None]) -> str:
@@ -554,6 +641,14 @@ def test_the_gap_is_still_a_gap(
     268, so the shift search lands on a crest that the binomial chance level in
     align.js does not allow for. 414314 is in 20 of the 101 wrong offers. Without
     it the best wrong pair is 6.20.
+
+    Measured again on 2026-11-10 over 500 files and 124,750 pairs: the least
+    confident pair applied by itself still scores 15.14, and the best wrong
+    one 13.91 - 414314 again, against the third CD of a Turkish Revolutions,
+    offered at coverage 0.248. A factor of 1.09. Between the two dates the
+    corpus gained the files _partial and _misfiled keep out, and until they
+    were kept out this failed both ways at once: a Salt forced file applied
+    at 9.12, and a no-match answer arriving as None.
     """
     applied, different = [], []
     for name, answer in verdicts.items():
