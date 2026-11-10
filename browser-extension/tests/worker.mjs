@@ -2127,6 +2127,24 @@ ${lines}
   await ask({ type: "sso:command", command: "auto-attach" }, sender);
   t("pressed for, a short programme is searched like any other",
     searches === 1, `${searches} searches ${JSON.stringify(toasts())}`);
+  {
+    /* Where the wait went, written down. Reported 2026-11-10: plans taking 16
+     * to 120 seconds whose searches took one or two when asked again, and
+     * nothing in the log to say which step held them. */
+    const log = await import("../src/trace.js");
+    const STEPS = ["languages", "context", "own", "chosen", "search"];
+    const plan = async () =>
+      (await log.entries()).filter((e) => e.kind === "autoAttach" && e.plan?.ms?.search != null).pop()?.plan;
+    const timing = async () => (await log.entries()).filter((e) => e.kind === "timing" && e.op === "search").pop();
+    await until(async () => Boolean((await plan()) && (await timing())));
+    const ms = (await plan())?.ms;
+    t("a searched plan says how long each of its steps took",
+      STEPS.every((step) => Number.isFinite(ms?.[step])), JSON.stringify(ms));
+    const line = await timing();
+    t("and the search says how long it waited, and on what",
+      line?.servedBy === "daemon" && ["ms", "probeMs", "syncMs", "callMs"].every((part) => Number.isFinite(line[part])),
+      JSON.stringify(line));
+  }
   daemonAnswers = null;
   pageInfoReply = () => ({ ok: true });
 

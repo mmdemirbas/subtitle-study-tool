@@ -954,13 +954,28 @@ async function waitForVideo(tabId, first) {
 const SHORT_PROGRAMME_S = 600;
 
 async function planAutoAttach(tab, frameId, { short = false } = {}) {
-  const languages = await preferredLanguages();
+  /* How long each step took, carried on every plan whichever way it returns.
+   *
+   * From 2026-11-09 the log put 16 to 120 seconds between "Looking for
+   * subtitles…" and the plan on runs whose search, asked again by hand, took
+   * one or two - and could not say which step held them. The `timing` line
+   * (provider.js) splits the search; this splits the steps around it. */
+  const ms = {};
+  const step = async (name, work) => {
+    const from = Date.now();
+    try {
+      return await work();
+    } finally {
+      ms[name] = Date.now() - from;
+    }
+  };
+  const languages = await step("languages", () => preferredLanguages());
   /* Every frame contributes what it knows and the best of it is used. Prefer
    * what the page says it is over the tab title: Prime Video titles a detail
    * page "Prime Video: Crime 101"; og:title says "Crime 101". And prefer
    * whichever frame names the episode, which on an embedded player is often
    * the player's frame and nowhere else. */
-  const context = await pageContextForTab(tab, frameId);
+  const context = await step("context", () => pageContextForTab(tab, frameId));
   const { title, year, season, episode, imdbId, altTitles } = context;
 
   /* What the page's own player was handed comes before any of that.
@@ -972,7 +987,7 @@ async function planAutoAttach(tab, frameId, { short = false } = {}) {
    * the search runs for the second alone and is refused for exactly the
    * reasons an attach would be, because a second subtitle from the wrong
    * episode is the failure the refusals exist for. */
-  const own = pageResults(await send(tab.id, frameId, { type: "sso:pageSubtitles" }), languages);
+  const own = pageResults(await step("own", () => send(tab.id, frameId, { type: "sso:pageSubtitles" })), languages);
   const ownBest = pickBest(own, languages);
   const plan = {
     languages, title, year,
@@ -980,11 +995,12 @@ async function planAutoAttach(tab, frameId, { short = false } = {}) {
     episodeSource: context?.episodeSource ?? null,
     context,
     own: own.map((result) => result.file_id),
+    ms,
   };
 
   /* What the reader chose for this programme before, first; see CHOSEN_KEY.
    * With a file for every language there is nothing to search for. */
-  const chosen = await chosenFor(context);
+  const chosen = await step("chosen", () => chosenFor(context));
   if (chosen) {
     plan.chosen = Object.fromEntries(Object.entries(chosen).map(([language, choice]) => [language, choice.fileId]));
     const picks = languages.slice(0, 2).map((language) => chosenResult(chosen[language], language, { own, title }));
@@ -1023,8 +1039,8 @@ async function planAutoAttach(tab, frameId, { short = false } = {}) {
     };
   }
 
-  const searched = await planFor({ title, year, season, episode, imdbId, altTitles, languages, context });
-  if (!ownBest) return withChosen({ ...searched, own: plan.own, chosen: plan.chosen });
+  const searched = await step("search", () => planFor({ title, year, season, episode, imdbId, altTitles, languages, context }));
+  if (!ownBest) return withChosen({ ...searched, own: plan.own, chosen: plan.chosen, ms });
   if (searched.decision !== "attach") {
     return withChosen({
       ...plan, ...searched, decision: "attach", reason: "",

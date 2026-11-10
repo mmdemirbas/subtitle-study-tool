@@ -21,6 +21,7 @@ import { noteDaemon } from "./daemon-watch.js";
 import { cuesResponse, LocalService } from "./subtitles/local.js";
 import * as cache from "./subtitles/cache.js";
 import { converge } from "./subtitles/sync.js";
+import * as trace from "./trace.js";
 
 export const SETTINGS_KEY = "sso:provider";
 const DEFAULT_LANGUAGES = ["en", "tr"];
@@ -110,8 +111,19 @@ export async function daemonUp({ force = false } = {}) {
    * a stale view of what is held and could spend a download on a file the other
    * side already has. */
   if (up && !lastUp) {
+    const started = Date.now();
+    let firstMs = null;
     pushed = converge(daemon, { thenPull: true }).catch(() => ({ pushed: 0, pulled: 0, failed: 0, pulling: null }));
+    pushed.then(() => {
+      firstMs = Date.now() - started;
+    });
     syncing = pushed.then((first) => first.pulling ?? first).catch(() => ({ pushed: 0, pulled: 0, failed: 0 }));
+    /* Every waking worker converges, and a search waits for the first half
+     * (`firstMs`). Written down with what moved, so a convergence that copies
+     * files on every start rather than once shows as such; see noteTiming. */
+    syncing.then(({ deleted = 0, pushed: sent = 0, pulled = 0, failed = 0 }) =>
+      trace.record("converge", { firstMs, allMs: Date.now() - started, deleted, pushed: sent, pulled, failed }),
+    );
   }
   lastUp = up;
   return up;
@@ -218,29 +230,67 @@ function markIdentified(response) {
   return { ...response, results: rows.map((row) => ({ ...row, identified: asked.has(row) })) };
 }
 
+/* Where the time of one search or fetch went, as a `timing` line.
+ *
+ * Reported on 2026-11-10 as finding and loading subtitles having become slow
+ * enough to be a chore. The running log put 16 to 120 seconds between
+ * "Looking for subtitles…" and the plan on eight runs from 2026-11-09 on,
+ * where the same searches asked of the daemon by hand took 0.7 to 2.3
+ * seconds, and nothing in the log could say which part of the wait it was.
+ * So each part is timed: the probe, the wait for the convergence a waking
+ * worker starts, the call, the daemon's own time on it (`took_ms`, with each
+ * OpenSubtitles call it made), and for a fetch the copy kept afterwards.
+ * Written for the panel's searches as well as the automatic ones, which is
+ * why it is here and not in the plan. */
+function noteTiming(op, started, parts) {
+  trace.record("timing", { op, ms: Date.now() - started, ...parts });
+}
+
 export async function search(args) {
+  const started = Date.now();
+  const asked = { query: args.query || args.title || "", imdbId: args.imdb_id || null };
   if (await daemonUp()) {
+    const probed = Date.now();
     await pushedUp();
+    const synced = Date.now();
     try {
-      return markIdentified({ served_by: "daemon", ...(await daemon.search(args)) });
+      const found = await daemon.search(args);
+      noteTiming("search", started, {
+        ...asked,
+        servedBy: "daemon",
+        probeMs: probed - started,
+        syncMs: synced - probed,
+        callMs: Date.now() - synced,
+        daemonMs: found.took_ms ?? null,
+        upstream: found.upstream ?? null,
+        fromCache: Boolean(found.from_cache),
+      });
+      return markIdentified({ served_by: "daemon", ...found });
     } catch (error) {
       if (!(error instanceof DaemonDownError)) throw error;
       // Stopped between the probe and the call. Answer it here instead.
       probe = { at: 0, up: false };
     }
   }
-  return markIdentified(
-    await (await local()).search({
-      title: args.title,
-      query: args.query,
-      languages: args.languages,
-      year: args.year,
-      season: args.season,
-      episode: args.episode,
-      imdb_id: args.imdb_id,
-      altTitles: args.altTitles,
-    }),
-  );
+  const probed = Date.now();
+  const found = await (await local()).search({
+    title: args.title,
+    query: args.query,
+    languages: args.languages,
+    year: args.year,
+    season: args.season,
+    episode: args.episode,
+    imdb_id: args.imdb_id,
+    altTitles: args.altTitles,
+  });
+  noteTiming("search", started, {
+    ...asked,
+    servedBy: "extension",
+    probeMs: probed - started,
+    callMs: Date.now() - probed,
+    fromCache: Boolean(found.from_cache),
+  });
+  return markIdentified(found);
 }
 
 export async function fetchSubtitle(fileId, context = {}) {
@@ -259,6 +309,7 @@ export async function fetchSubtitle(fileId, context = {}) {
    * The bytes are the same bytes - the sha256 is checked on the way in and both
    * stores keep the file OpenSubtitles served - so answering from here is the
    * same answer, sooner and for nothing. */
+  const started = Date.now();
   let held = null;
   try {
     held = await cache.getSubtitle(fileId);
@@ -269,23 +320,48 @@ export async function fetchSubtitle(fileId, context = {}) {
      * unguarded: with no usable IndexedDB every fetch rejected before either
      * side was asked, and the reader was told "Something went wrong". */
   }
-  if (held) return { served_by: "extension", ...cuesResponse(held.bytes, held.meta, true) };
+  if (held) {
+    noteTiming("fetch", started, { fileId, servedBy: "extension", held: true });
+    return { served_by: "extension", ...cuesResponse(held.bytes, held.meta, true) };
+  }
 
   if (await daemonUp()) {
+    const probed = Date.now();
     await pushedUp();
+    const synced = Date.now();
     try {
       const response = { served_by: "daemon", ...(await daemon.fetchSubtitle(fileId, context)) };
+      const called = Date.now();
       /* Keep a copy. Without this, a film fetched through the daemon would be
        * downloaded a second time the first evening the daemon is not running -
        * which is now the normal case. */
       if (!response.error) await mirrorFromDaemon(fileId);
+      noteTiming("fetch", started, {
+        fileId,
+        servedBy: "daemon",
+        probeMs: probed - started,
+        syncMs: synced - probed,
+        callMs: called - synced,
+        mirrorMs: Date.now() - called,
+        fromCache: Boolean(response.from_cache),
+        failed: Boolean(response.error),
+      });
       return response;
     } catch (error) {
       if (!(error instanceof DaemonDownError)) throw error;
       probe = { at: 0, up: false };
     }
   }
-  return (await local()).fetch({ file_id: fileId, ...context });
+  const probed = Date.now();
+  const fetched = await (await local()).fetch({ file_id: fileId, ...context });
+  noteTiming("fetch", started, {
+    fileId,
+    servedBy: "extension",
+    probeMs: probed - started,
+    callMs: Date.now() - probed,
+    failed: Boolean(fetched?.error),
+  });
+  return fetched;
 }
 
 async function mirrorFromDaemon(fileId) {
