@@ -16,6 +16,8 @@ import gzip
 import json
 import logging
 import re
+import threading
+import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -168,6 +170,21 @@ class Client:
     def __init__(self, api_key: str) -> None:
         self._api_key = api_key
         self._token: str | None = None
+        # Per thread: the daemon answers each request on a thread of its own
+        # and this one client serves them all.
+        self._timed = threading.local()
+
+    def record_calls(self) -> list[tuple[str, int]]:
+        """Collect this thread's API calls from now on, as (path, milliseconds).
+
+        A search is two to four calls in a row, and when one takes ten seconds
+        the reader sees only a long "Looking for subtitles…". The list is what
+        the daemon hands back with the search and logs when it was slow, so a
+        slow answer says which call it waited on.
+        """
+        calls: list[tuple[str, int]] = []
+        self._timed.calls = calls
+        return calls
 
     # --- auth ---------------------------------------------------------------
 
@@ -303,6 +320,7 @@ class Client:
         if self._token:
             request.add_header("Authorization", f"Bearer {self._token}")
 
+        started = time.monotonic()
         try:
             with urllib.request.urlopen(request, timeout=TIMEOUT_SECONDS) as response:
                 return _read_json(response.read())
@@ -310,6 +328,10 @@ class Client:
             raise _translate_http_error(err) from err
         except urllib.error.URLError as err:
             raise OpenSubtitlesError(f"could not reach OpenSubtitles: {err.reason}") from err
+        finally:
+            calls = getattr(self._timed, "calls", None)
+            if calls is not None:
+                calls.append((path, round((time.monotonic() - started) * 1000)))
 
     def _fetch_file(self, link: str) -> bytes:
         """Fetch the actual subtitle file from the one-shot download link."""

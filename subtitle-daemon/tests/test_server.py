@@ -82,14 +82,27 @@ class StubClient:
         self.feature_list: list[Feature] = []
         self.feature_lookups = 0
         self.search_calls: list[dict[str, Any]] = []
+        self.timed: list[tuple[str, int]] | None = None
+
+    # The real client records each API call for the thread that asked; one
+    # request at a time here, so one list does.
+    def record_calls(self) -> list[tuple[str, int]]:
+        self.timed = []
+        return self.timed
+
+    def _called(self, path: str) -> None:
+        if self.timed is not None:
+            self.timed.append((path, 0))
 
     def features(self, query: str) -> list[Feature]:
         self.feature_lookups += 1
+        self._called("/features")
         return self.feature_list
 
     def search(self, **kwargs: Any) -> list[SearchResult]:
         self.searches += 1
         self.search_calls.append(kwargs)
+        self._called("/subtitles")
         return self.results
 
     def download(self, file_id: int) -> DownloadResult:
@@ -230,6 +243,24 @@ def test_search_with_no_title_does_not_call_the_api(http) -> None:
     _status, payload = _get(base, "/search?title=")
     assert "error" in payload
     assert stub.searches == 0
+
+
+def test_a_search_says_how_long_it_took_and_which_calls_it_made(http) -> None:
+    # Nothing in the title index, so the title is looked up and then searched
+    # by name: two calls, in that order.
+    base, _stub = http
+    _status, payload = _get(base, "/search?title=The+Matrix")
+    assert isinstance(payload["took_ms"], int) and payload["took_ms"] >= 0
+    assert [path for path, _ms in payload["upstream"]] == ["/features", "/subtitles"]
+
+
+def test_a_replayed_search_carries_its_own_timing_not_the_first_one(http) -> None:
+    # The cached envelope keeps the answer, never how long it once took to get.
+    base, _stub = http
+    _get(base, "/search?title=The+Matrix")
+    _status, payload = _get(base, "/search?title=The+Matrix")
+    assert payload.get("from_cache") is True
+    assert payload["upstream"] == []
 
 
 def test_repeat_search_is_served_from_cache(http) -> None:

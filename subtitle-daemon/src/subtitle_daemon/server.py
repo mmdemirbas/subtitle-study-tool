@@ -27,6 +27,7 @@ import json
 import logging
 import re
 import threading
+import time
 from datetime import UTC, datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -70,6 +71,12 @@ MAX_IMPORT_BODY_BYTES = 4 * 1024 * 1024
 # straight to a file and never parsed into anything the rest of the daemon
 # holds, so a bigger ceiling here costs disk, not memory.
 MAX_LOG_BODY_BYTES = 64 * 1024 * 1024
+
+# A search slower than this is written to the daemon's own log. Measured
+# 2026-11-10 against the live API, seven uncached searches took 0.7 to 7.9
+# seconds and five of them under 2.5, so this writes the tail rather than a
+# line for every search.
+SLOW_SEARCH_MS = 5000
 
 _BODY_CEILINGS = {
     "/log": MAX_LOG_BODY_BYTES,
@@ -1079,7 +1086,7 @@ class _Handler(BaseHTTPRequestHandler):
         if parsed.path == "/health":
             self._send(HTTPStatus.OK, self.service.health())
         elif parsed.path == "/search":
-            self._send(HTTPStatus.OK, self.service.search(params))
+            self._send(HTTPStatus.OK, self._timed_search(params))
         elif parsed.path == "/lookup":
             self._send(HTTPStatus.OK, self.service.lookup(params))
         elif parsed.path == "/cached":
@@ -1100,6 +1107,34 @@ class _Handler(BaseHTTPRequestHandler):
             )
         else:
             self._send(HTTPStatus.NOT_FOUND, {"error": "no such endpoint"})
+
+    def _timed_search(self, params: dict[str, list[str]]) -> dict[str, Any]:
+        """The search, with how long it took and which OpenSubtitles calls it made.
+
+        Reported on 2026-11-10 as subtitles taking long enough to find that the
+        extension had become a chore, and nothing on either side said where the
+        time went: this daemon logged no request, and the extension's log only
+        had the moment it said "Looking for subtitles…" and the moment it had a
+        plan. `took_ms` and `upstream` go back with the answer, so the
+        extension's log carries them beside its own wait; and a slow search is
+        written here too, because the panel's searches are not in that log.
+        Never part of the cached envelope - both are facts about this request.
+        """
+        client = self.service.client
+        calls = client.record_calls() if client else []
+        started = time.monotonic()
+        found = self.service.search(params)
+        took = round((time.monotonic() - started) * 1000)
+        found["took_ms"] = took
+        found["upstream"] = [[path, ms] for path, ms in calls]
+        if took >= SLOW_SEARCH_MS:
+            logger.info(
+                "search %r took %.1fs: %s",
+                (found.get("used") or {}).get("query") or "",
+                took / 1000,
+                ", ".join(f"{path} {ms / 1000:.1f}s" for path, ms in calls) or "no upstream call",
+            )
+        return found
 
     def do_POST(self) -> None:
         if not self._origin_ok():

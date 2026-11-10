@@ -7,8 +7,13 @@ renames. These tests pin the shapes actually observed on 2026-07-30.
 
 from __future__ import annotations
 
-from typing import Any
+import io
+import urllib.error
+from typing import Any, Self
 
+import pytest
+
+from subtitle_daemon import opensubtitles
 from subtitle_daemon.opensubtitles import _parse_feature, _parse_search_item, _split_year_prefix
 
 
@@ -160,3 +165,35 @@ def test_feature_without_imdb_id_is_dropped() -> None:
 def test_feature_garbage_is_skipped() -> None:
     for junk in (None, [], "string", {}, {"attributes": 5}):
         assert _parse_feature(junk) is None
+
+
+class _Answer(io.BytesIO):
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        self.close()
+
+
+def test_each_api_call_is_recorded_for_the_thread_that_asked(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(opensubtitles.urllib.request, "urlopen", lambda *_a, **_k: _Answer(b'{"data": []}'))
+    client = opensubtitles.Client("key")
+    client.features("before anyone asked")
+    calls = client.record_calls()
+    client.features("The Matrix")
+    client.search(query="The Matrix", languages=("en",))
+    assert [path for path, _ms in calls] == ["/features", "/subtitles"]
+    assert all(isinstance(ms, int) and ms >= 0 for _path, ms in calls)
+
+
+def test_a_call_that_fails_is_recorded_too(monkeypatch: pytest.MonkeyPatch) -> None:
+    # The slow call is often the one that timed out, and it is the one to name.
+    def refuse(*_a: object, **_k: object) -> None:
+        raise urllib.error.URLError("timed out")
+
+    monkeypatch.setattr(opensubtitles.urllib.request, "urlopen", refuse)
+    client = opensubtitles.Client("key")
+    calls = client.record_calls()
+    with pytest.raises(opensubtitles.OpenSubtitlesError):
+        client.features("The Matrix")
+    assert [path for path, _ms in calls] == ["/features"]
