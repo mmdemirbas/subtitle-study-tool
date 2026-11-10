@@ -58,6 +58,21 @@ const servers = [TOP_PORT, PLAYER_PORT].map((port) =>
 await new Promise((r) => setTimeout(r, 900));
 
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ssoframes-"));
+/* The extension as loaded: a copy whose daemon is a port where nothing
+ * listens. Loaded from the checkout, the suite talked to whatever answered on
+ * 8794, which is the reader's own daemon: on 2026-11-10 three runs wrote 104
+ * test lines into the running log their reports are read from, and each pulled
+ * all 500 cached subtitles into the throwaway profile, 19.5 seconds a run.
+ * Port 1, as tools/measure-idle.mjs does, so every case sees what most readers
+ * have - no daemon. */
+const LOADED = fs.mkdtempSync(path.join(os.tmpdir(), "ssoframes-ext-"));
+for (const part of ["manifest.json", "src", "icons"]) fs.cpSync(path.join(EXT, part), path.join(LOADED, part), { recursive: true });
+for (const file of ["src/daemon.js", "manifest.json"]) {
+  const at = path.join(LOADED, file);
+  const text = fs.readFileSync(at, "utf8");
+  if (!text.includes("127.0.0.1:8794")) throw new Error(`no daemon origin to repoint in ${file}`);
+  fs.writeFileSync(at, text.replaceAll("127.0.0.1:8794", "127.0.0.1:1"));
+}
 const ctx = await chromium.launchPersistentContext(profile, {
   channel: "chromium",
   headless: true,
@@ -72,7 +87,7 @@ const ctx = await chromium.launchPersistentContext(profile, {
    * in the renderer, so it hears the tone under either.
    * --enable-unsafe-extension-debugging lets CDP press the toolbar button. */
   ignoreDefaultArgs: ["--mute-audio"],
-  args: [`--disable-extensions-except=${EXT}`, `--load-extension=${EXT}`, "--window-size=1400,860", "--disable-audio-output", "--enable-unsafe-extension-debugging"],
+  args: [`--disable-extensions-except=${LOADED}`, `--load-extension=${LOADED}`, "--window-size=1400,860", "--disable-audio-output", "--enable-unsafe-extension-debugging"],
 });
 
 try {
@@ -1005,6 +1020,7 @@ try {
 } finally {
   await ctx.close();
   fs.rmSync(profile, { recursive: true, force: true });
+  fs.rmSync(LOADED, { recursive: true, force: true });
   for (const s of servers) s.kill();
 }
 
