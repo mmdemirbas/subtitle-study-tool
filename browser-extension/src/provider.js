@@ -20,7 +20,7 @@ import { DaemonDownError } from "./daemon.js";
 import { noteDaemon } from "./daemon-watch.js";
 import { cuesResponse, LocalService } from "./subtitles/local.js";
 import * as cache from "./subtitles/cache.js";
-import { converge } from "./subtitles/sync.js";
+import { converge, fromBase64 } from "./subtitles/sync.js";
 import * as trace from "./trace.js";
 
 export const SETTINGS_KEY = "sso:provider";
@@ -369,7 +369,11 @@ async function mirrorFromDaemon(fileId) {
     if (await cache.getSubtitle(fileId)) return;
     const full = await daemon.cachedOne(fileId, { content: true });
     if (!full?.content) return;
-    const bytes = Uint8Array.from(atob(full.content), (char) => char.charCodeAt(0));
+    /* The decoder the convergence uses, not Uint8Array.from with a function per
+     * character: b9db9b7 measured that at 420ms for 120 files against 2ms
+     * native and changed the convergence, and this copy after every download
+     * through the daemon was the one place left. */
+    const bytes = fromBase64(full.content);
     const { cue_count: _count, encoding: _encoding, ...meta } = full.meta || {};
     await cache.importSubtitle(fileId, bytes, meta);
   } catch {

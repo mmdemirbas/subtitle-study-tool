@@ -41,7 +41,7 @@ const toBase64 = (bytes) => {
  * extension starts" the cost survey of the same day measured was this. On 120
  * of those files under node: 420ms that way, 16ms with the loop, 2ms native,
  * bytes identical. */
-const fromBase64 = (text) => {
+export const fromBase64 = (text) => {
   if (typeof Uint8Array.fromBase64 === "function") return Uint8Array.fromBase64(text);
   const binary = atob(text);
   const bytes = new Uint8Array(binary.length);

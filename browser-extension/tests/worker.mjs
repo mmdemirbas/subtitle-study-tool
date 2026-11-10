@@ -2757,6 +2757,28 @@ Short stamp
   tabStatusReply = { ok: true, hasVideo: true, attached: false };
 }
 
+/* The decoder the convergence and the copy kept after a daemon download share,
+ * both ways it can run: the browser's own Uint8Array.fromBase64, and atob with
+ * a loop where there is none. Every byte value, because a subtitle that is
+ * not UTF-8 is the case a text-shaped decode gets wrong. */
+{
+  const { fromBase64 } = await import("../src/subtitles/sync.js");
+  const all = Uint8Array.from({ length: 256 }, (_, i) => i);
+  const text = btoa(String.fromCharCode(...all));
+  const same = (bytes) => bytes.length === 256 && bytes.every((b, i) => b === i);
+  const native = Uint8Array.fromBase64;
+  const first = fromBase64(text);
+  Uint8Array.fromBase64 = undefined;
+  let second;
+  try {
+    second = fromBase64(text);
+  } finally {
+    Uint8Array.fromBase64 = native;
+  }
+  t("a pulled subtitle's bytes come back exactly, with the native decoder and without",
+    same(first) && same(second), `native ${same(first)}, loop ${same(second)}`);
+}
+
 for (const r of results) console.log(r.ok ? "PASS" : "FAIL", "-", r.name, r.ok ? "" : `→ ${r.detail}`);
 
 console.log(`\n${results.filter((r) => r.ok).length}/${results.length} passed`);
