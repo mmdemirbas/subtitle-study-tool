@@ -765,6 +765,14 @@ export function pickBest(results, languages, { video = null, threshold = null, f
 
   // Last within its language, so any file that is this film wins; see namesAnotherFilm.
   const elsewhere = new Map(results.map((result) => [result, film ? Boolean(namesAnotherFilm(result.release, film)) : false]));
+  /* And after those, a file of the forced narratives alone - the lines spoken
+   * in another language, which OpenSubtitles marks foreign_parts_only. On
+   * Salt, 2026-10-26, the automatic plan put one up as the second subtitle:
+   * 42 lines where the film's other files hold a median of 996, flagged in
+   * the result it was picked from. The panel marks such a row; the pick did
+   * not look. Ranked last, so it is the pick only when nothing else is left,
+   * and the callers refuse it then (onlyForeignParts). */
+  const partial = (result) => Number(Boolean(result.foreign_parts_only));
 
   return [...results].sort((a, b) => {
     const byLanguage = languageRank(a) - languageRank(b);
@@ -772,6 +780,9 @@ export function pickBest(results, languages, { video = null, threshold = null, f
 
     const byFilm = Number(elsewhere.get(a)) - Number(elsewhere.get(b));
     if (byFilm !== 0) return byFilm;
+
+    const byWhole = partial(a) - partial(b);
+    if (byWhole !== 0) return byWhole;
 
     const byThis = Number(isThis(b)) - Number(isThis(a));
     if (byThis !== 0) return byThis;
@@ -861,6 +872,12 @@ export function forEpisode(results, used) {
   });
 }
 
+/* Why the pick was refused when the only file left in a language is one of
+ * forced narratives; see `partial` in pickBest. */
+export function onlyForeignParts(language) {
+  return `the only ${String(language || "").toUpperCase()} subtitle found carries only the lines spoken in another language`;
+}
+
 export function pickSecondLanguage({ results, languages, taken, used, resolved, threshold, query, video = null, first = null, film = null }) {
   const against = pairRelease(video, first);
   const others = (languages || []).filter((language) => language !== taken);
@@ -881,6 +898,10 @@ export function pickSecondLanguage({ results, languages, taken, used, resolved, 
     const another = namesAnotherFilm(pick.release, film);
     if (another) {
       reason = `the only ${language.toUpperCase()} subtitle found is named for ${another}`;
+      continue;
+    }
+    if (pick.foreign_parts_only) {
+      reason = onlyForeignParts(language);
       continue;
     }
     if (resolved || (pick.match_score ?? 0) >= threshold) return { result: pick, reason: "" };

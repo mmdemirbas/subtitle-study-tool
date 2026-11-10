@@ -2757,6 +2757,58 @@ Short stamp
   tabStatusReply = { ok: true, hasVideo: true, attached: false };
 }
 
+/* Salt (2010), 2026-10-26: the automatic plan put up 5086676 as the second
+ * subtitle - 42 lines where the film's other files hold a median of 996,
+ * flagged foreign_parts_only in the result it was picked from. The ids and
+ * releases are that evening's; the rest is what the cases need. */
+{
+  const { pickBest, pickSecondLanguage } = await import("../src/daemon.js");
+  const row = (file_id, language, release, foreign = false) => ({
+    file_id, language, release, movie_name: "Salt", year: 2010, match_score: 1, identified: true,
+    foreign_parts_only: foreign, season: null, episode: null,
+  });
+  const forcedEn = row(5086676, "en", "Salt.2010.2160p.BluRay.x265.10bit.HDR.TrueHD.7.1.Atmos-IAMABLE", true);
+  const wholeEn = row(123923, "en", "Salt.2010.Directors.Cut.1080p.BluRay.x264.DTS");
+  const wholeTr = row(7287987, "tr", "Salt.2010.R5.LiNE.XviD-LAP");
+  t("a file of only the lines spoken in another language loses to a whole one, listed first or not",
+    pickBest([forcedEn, wholeEn], ["en"])?.file_id === 123923, JSON.stringify(pickBest([forcedEn, wholeEn], ["en"])));
+  const second = pickSecondLanguage({
+    results: [wholeTr, forcedEn], languages: ["tr", "en"], taken: "tr", used: {}, resolved: true, threshold: 0.75, query: "Salt",
+  });
+  t("and alone in its language it is not the second subtitle, and the reason says why",
+    second.result === null && /only the lines spoken in another language/.test(second.reason), JSON.stringify(second));
+
+  const saltPage = {
+    ok: true,
+    candidates: [{ source: "json-ld", text: "Salt", episode: null }],
+    announced: { title: "Salt", year: 2010, imdb: "tt0944835", kind: "movie", season: null, episode: null, altTitles: [] },
+  };
+  daemonAnswers = (url) => {
+    if (url.endsWith("/health")) return { default_languages: ["en"] };
+    if (url.includes("/search")) {
+      return {
+        used: { query: "Salt", languages: ["en"] }, auto_attach_threshold: 0.75,
+        resolved: { title: "salt", year: 2010, imdb_id: "0944835", type: "movie" }, results: [forcedEn],
+      };
+    }
+    if (url.endsWith("/fetch")) return { cues: [{ start: 1000, end: 2000, text: "a line" }] };
+    return null;
+  };
+  pageInfoReply = () => saltPage;
+  await ask({ type: "sso:daemon", op: "daemonCheck" }, sender);
+  tabStatusReply = { ok: true, hasVideo: true, attached: false };
+  frameList = [{ frameId: 0 }];
+  sentToTab.length = 0;
+  await ask({ type: "sso:programme", mark: "salt-1|6000" }, sender);
+  await until(() => toasts().some((m) => /another language/.test(m)));
+  t("as the only file for the film it is not put up by itself, and the reader is told why",
+    !sentToTab.some((m) => m.type === "sso:attach") && toasts().some((m) => /only the lines spoken in another language/.test(m)),
+    JSON.stringify(toasts()));
+  daemonAnswers = null;
+  pageInfoReply = () => ({ ok: true });
+  tabStatusReply = { ok: true, hasVideo: true, attached: false };
+}
+
 /* The decoder the convergence and the copy kept after a daemon download share,
  * both ways it can run: the browser's own Uint8Array.fromBase64, and atob with
  * a loop where there is none. Every byte value, because a subtitle that is

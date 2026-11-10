@@ -13,6 +13,7 @@ import {
   gloss as glossWords,
   isPageFile,
   namesAnotherFilm,
+  onlyForeignParts,
   pageContextForTab,
   pageResults,
   pickBest,
@@ -1157,6 +1158,10 @@ async function planFor({
   const another = namesAnotherFilm(best.release, film);
   if (another) {
     return { ...plan, best: null, decision: "too-weak", reason: `The only ${best.language?.toUpperCase()} subtitle found is named for ${another} - pick one in the panel` };
+  }
+  if (best.foreign_parts_only) {
+    const why = onlyForeignParts(best.language);
+    return { ...plan, best: null, decision: "too-weak", reason: `${why[0].toUpperCase()}${why.slice(1)} - pick one in the panel` };
   }
 
   /* A series whose episode nobody could name is not a confident match, whatever
