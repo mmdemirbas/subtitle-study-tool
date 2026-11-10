@@ -953,7 +953,7 @@ async function waitForVideo(tabId, first) {
  * presses the shortcut on a short video is asking, and is searched for. */
 const SHORT_PROGRAMME_S = 600;
 
-async function planAutoAttach(tab, frameId, { short = false } = {}) {
+async function planAutoAttach(tab, frameId, { unsearched = "" } = {}) {
   /* How long each step took, carried on every plan whichever way it returns.
    *
    * From 2026-11-09 the log put 16 to 120 seconds between "Looking for
@@ -1024,17 +1024,17 @@ async function planAutoAttach(tab, frameId, { short = false } = {}) {
     const { result: ownSecond, reason } = pickSecondLanguage({
       results: own, languages, taken: ownBest.language, used: {}, resolved: true, threshold: 0, query: title,
     });
-    if (ownSecond || languages.length < 2 || short) {
+    if (ownSecond || languages.length < 2 || unsearched) {
       return withChosen({
         ...plan, decision: "attach", reason: "", query: title, threshold: 0,
         found: { results: own, used: { query: title } }, best: ownBest, second: ownSecond,
-        secondReason: ownSecond ? reason : short ? NOT_SEARCHED_SHORT : reason,
+        secondReason: ownSecond ? reason : unsearched || reason,
       });
     }
   }
-  if (short) {
+  if (unsearched) {
     return {
-      ...plan, decision: "short", reason: NOT_SEARCHED_SHORT, query: title, threshold: 0,
+      ...plan, decision: "unsearched", reason: unsearched, query: title, threshold: 0,
       found: { results: own, used: { query: title } }, best: null, second: null, secondReason: "",
     };
   }
@@ -1453,9 +1453,17 @@ async function runAutoAttach(tab, frameId, status, { replacing = false, automati
     await noVideo(tab, frameId, automatic, "before");
     return;
   }
-  // See SHORT_PROGRAMME_S. Decided on the status the frame sent with the
-  // programme, so a trailer gets no "Looking for subtitles…" either.
-  const short = automatic && Number.isFinite(status?.seconds) && status.seconds < SHORT_PROGRAMME_S;
+  /* Why an automatic run searches for nothing, or "" when it searches: a
+   * trailer (SHORT_PROGRAMME_S) or a preview on a site's front page
+   * (onFrontPage in content.js). Decided on the status the frame sent with the
+   * programme, so neither gets a "Looking for subtitles…" either. */
+  const unsearched = !automatic
+    ? ""
+    : Number.isFinite(status?.seconds) && status.seconds < SHORT_PROGRAMME_S
+      ? NOT_SEARCHED_SHORT
+      : status?.frontPage
+        ? NOT_SEARCHED_FRONT
+        : "";
 
   try {
     /* The search needs the page, not the picture.
@@ -1472,15 +1480,15 @@ async function runAutoAttach(tab, frameId, status, { replacing = false, automati
      * of it. By the time a download is back there is nearly always somewhere
      * to put it. */
     const film = waitForVideo(tab.id, status);
-    if (!short && !quiet) await notify(tab.id, frameId, "Looking for subtitles…");
+    if (!unsearched && !quiet) await notify(tab.id, frameId, "Looking for subtitles…");
 
-    const plan = await planAutoAttach(tab, frameId, { short });
+    const plan = await planAutoAttach(tab, frameId, { unsearched });
     // The whole decision, including the results it ranked, so "it picked the
     // wrong subtitle" can be answered without running the search again.
     trace.record("autoAttach", { frameId, plan });
-    // A short programme with nothing of the page's own for it: nothing was
-    // searched, and there is nothing to say - the plan line says why.
-    if (plan.decision === "short") return;
+    // Nothing searched and nothing of the page's own for it: there is nothing
+    // to say - the plan line says why.
+    if (plan.decision === "unsearched") return;
 
     /* Before any of the plan is acted on, including the branches that open the
      * panel: a page with no film is not a page to ask somebody to choose a
@@ -1561,7 +1569,7 @@ async function runAutoAttach(tab, frameId, status, { replacing = false, automati
     } else if (secondReason) {
       const only = `Only ${best.language?.toUpperCase() || "one"}: ${secondReason}`;
       const tell = (where, message) => notify(tab.id, where, message);
-      await (secondReason === NOT_SEARCHED_SHORT ? sayForSite(frameId, only, tell) : tell(frameId, only));
+      await (NOT_SEARCHED.includes(secondReason) ? sayForSite(frameId, only, tell) : tell(frameId, only));
     }
     await leadUp;
   } catch (error) {
@@ -1580,6 +1588,8 @@ const LONGER_THAN_FILM = (filmSeconds) => filmSeconds * 1.15 + 120;
 const LEAD_FIRST_MS = 1500;
 
 const NOT_SEARCHED_SHORT = "not searched for - the programme is shorter than ten minutes";
+const NOT_SEARCHED_FRONT = "not searched for - a preview on the site's front page";
+const NOT_SEARCHED = [NOT_SEARCHED_SHORT, NOT_SEARCHED_FRONT];
 
 /* Said once a browser session per site; see sayForSite in runAutoAttach.
  * Session storage, because the worker sleeps between videos and a set held

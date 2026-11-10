@@ -2096,7 +2096,7 @@ ${lines}
     `${searches} searches, said ${JSON.stringify(toasts())}`);
   {
     const log = await import("../src/trace.js");
-    const plan = async () => (await log.entries()).filter((e) => e.kind === "autoAttach" && e.plan?.decision === "short").pop();
+    const plan = async () => (await log.entries()).filter((e) => e.kind === "autoAttach" && e.plan?.decision === "unsearched").pop();
     await until(async () => Boolean(await plan()));
     t("and the plan in the log says why", /shorter than ten minutes/.test((await plan())?.plan?.reason || ""), JSON.stringify((await plan())?.plan?.reason));
   }
@@ -2145,6 +2145,31 @@ ${lines}
       line?.servedBy === "daemon" && ["ms", "probeMs", "syncMs", "callMs"].every((part) => Number.isFinite(line[part])),
       JSON.stringify(line));
   }
+  /* A preview on a site's front page: YouTube's home page, where 397 plans
+   * from 2026-10-11 searched the site's own name and put a horror short's
+   * subtitle under whatever was previewing. Nothing is searched by itself and
+   * nothing is said; a press is a question, and is searched. */
+  pageSubtitlesReply = () => null;
+  searches = 0;
+  sentToTab.length = 0;
+  tabStatusReply = { ok: true, hasVideo: true, attached: false, seconds: 1300, frontPage: true };
+  await ask({ type: "sso:programme", mark: "1300|Front page preview" }, sender);
+  t("a preview on a site's front page is not searched for by itself, and nothing is said",
+    searches === 0 && !sentToTab.some((m) => m.type === "sso:attach") && toasts().length === 0,
+    `${searches} searches, said ${JSON.stringify(toasts())}`);
+  {
+    const log = await import("../src/trace.js");
+    const plan = async () =>
+      (await log.entries()).filter((e) => e.kind === "autoAttach" && /front page/.test(e.plan?.reason || "")).pop()?.plan;
+    await until(async () => Boolean(await plan()));
+    t("and the plan in the log says why", (await plan())?.decision === "unsearched", JSON.stringify(await plan()));
+  }
+  searches = 0;
+  sentToTab.length = 0;
+  await ask({ type: "sso:command", command: "auto-attach" }, sender);
+  t("pressed for, a front page's preview is searched like any other",
+    searches === 1, `${searches} searches ${JSON.stringify(toasts())}`);
+  tabStatusReply = { ok: true, hasVideo: true, attached: false, seconds: 95 };
   daemonAnswers = null;
   pageInfoReply = () => ({ ok: true });
 

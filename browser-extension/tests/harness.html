@@ -1179,6 +1179,33 @@
         }
       });
 
+      /* YouTube's home page: a video previews under the pointer, og:title and
+       * the tab both say "YouTube", and the 397 plans the log has for that
+       * page from 2026-10-11 searched "YouTube" and put up a horror short's
+       * subtitle. The site's name says where, never what. */
+      check("the site's own name is not offered as the programme's title", async () => {
+        const named = (property, content) => {
+          const meta = document.createElement("meta");
+          meta.setAttribute("property", property);
+          meta.setAttribute("content", content);
+          document.head.prepend(meta);
+          return meta;
+        };
+        const metas = [named("og:site_name", "Video Site"), named("og:title", "Video Site")];
+        const was = navigator.mediaSession.metadata;
+        navigator.mediaSession.metadata = new MediaMetadata({ title: "Sybil" });
+        try {
+          const offered = askPage().candidates.map((c) => `${c.source}=${c.text}`);
+          if (offered.some((c) => c.endsWith("=Video Site")))
+            throw new Error(`the site's name was offered: ${JSON.stringify(offered)}`);
+          if (!offered.includes("mediaSession.title=Sybil"))
+            throw new Error(`what is playing was not offered: ${JSON.stringify(offered)}`);
+        } finally {
+          navigator.mediaSession.metadata = was;
+          for (const meta of metas) meta.remove();
+        }
+      });
+
       /* The control. A film has no series and no episode number, and inventing
        * either would send a search for something that does not exist. */
       check("a film's metadata states no episode, and none is invented", async () => {

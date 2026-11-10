@@ -1024,9 +1024,10 @@
      * pattern exists. The worker has to *choose* between candidates from
      * different frames - and choosing needs to know which of them name an
      * episode - but it never has to read one. */
+    /* ...and the site's own name is not one of them; see isSitesOwnName. */
     const push = (value, source) => {
       const text = String(value || "").trim();
-      if (text) candidates.push({ text, source, episode: matchEpisode(text) });
+      if (text && !isSitesOwnName(text)) candidates.push({ text, source, episode: matchEpisode(text) });
     };
 
     let year = null;
@@ -1287,6 +1288,43 @@
      * a page's own subtitles are labelled with this. */
     const named = document.querySelector('meta[property="og:site_name"]')?.getAttribute("content")?.trim();
     return named || host.replace(/^www\./, "");
+  }
+
+  /* Whether a title is only what the site calls itself.
+   *
+   * On YouTube's home page a video previews under the pointer, its og:title
+   * and its tab title both say "YouTube", and og:title outranks the Media
+   * Session title that names the video. From 2026-10-11 to 2026-11-10 the
+   * running log has 397 plans titled "YouTube": the search resolved that to a
+   * 2017 entry called "youtube" and put up its one file - a horror short's
+   * English subtitle, its release named "YouTube" - 30 times, and once the
+   * length check existed refused it 26 times as 94 minutes long for a preview
+   * of 10 to 44. A site's name says where a video is, never what it is, so
+   * pageInfo does not offer it as a title, and a front page titled with it is
+   * not a programme's page (onFrontPage).
+   *
+   * Compared on letters and digits, so "Prime Video" is "primevideo", after
+   * the unread count YouTube writes in front of its tab title ("(3) YouTube").
+   * Every label of the host counts as well as siteName, because a site with
+   * no og:site_name is named by its host. */
+  function isSitesOwnName(text) {
+    const squash = (value) =>
+      String(value).replace(/^\s*\(\d+\+?\)\s*/, "").toLocaleLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+    const said = squash(text);
+    if (!said) return false;
+    return [siteName(), ...location.hostname.split(".").slice(0, -1)].some((name) => squash(name) === said);
+  }
+
+  /* A site's front page shows previews, not a programme: its root, with no
+   * query, titled with nothing but the site's name. The worker searches for
+   * nothing there by itself (NOT_SEARCHED_FRONT), because a preview's own
+   * title - a talk, a recitation, an episode of a soap - matches nothing well
+   * enough, and a weak match on an automatic run opens the panel over a page
+   * the reader is only scrolling. */
+  function onFrontPage() {
+    if (location.pathname !== "/" || location.search) return false;
+    const titles = [document.title, document.querySelector('meta[property="og:title"]')?.getAttribute("content")];
+    return titles.some((text) => text && isSitesOwnName(text));
   }
 
   /* A track's kind, from the two fields that might say. Forced narratives are
@@ -8056,6 +8094,8 @@
        * - see believedSeconds - or null. The worker reads it to tell a
        * trailer from a film. */
       seconds: believedSeconds(),
+      // A preview on the site's front page, which is not searched for by itself.
+      frontPage: onFrontPage(),
       attached: attached.length > 0,
       trackCount: attached.length,
       cueCount: lead.cues.length,
