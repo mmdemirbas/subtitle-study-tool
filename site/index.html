@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Subtitle Study Tool — two languages over a film, on the player&#x27;s own clock</title>
-<meta name="description" content="A browser extension for learning a language from films: it finds a subtitle for whatever is playing, syncs it to the page&#x27;s playback clock, shows two languages side by side and marks the words that are rare in film dialogue with their meanings.">
-<meta property="og:title" content="Subtitle Study Tool — two languages over a film, on the player&#x27;s own clock">
-<meta property="og:description" content="A browser extension for learning a language from films: it finds a subtitle for whatever is playing, syncs it to the page&#x27;s playback clock, shows two languages side by side and marks the words that are rare in film dialogue with their meanings.">
+<title>Subtitle Study Tool: keep the new words from the film you are watching</title>
+<meta name="description" content="A browser extension for learning a language from films: save each new word with the line it was said in, read two subtitles side by side in step with the player, and see which words are rare in film dialogue.">
+<meta property="og:title" content="Subtitle Study Tool: keep the new words from the film you are watching">
+<meta property="og:description" content="A browser extension for learning a language from films: save each new word with the line it was said in, read two subtitles side by side in step with the player, and see which words are rare in film dialogue.">
 <meta property="og:image" content="https://mmdemirbas.github.io/subtitle-study-tool/assets/study.png">
 <link rel="canonical" href="https://mmdemirbas.github.io/subtitle-study-tool/">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e0a458'/%3E%3C/svg%3E">
@@ -28,9 +28,10 @@
 <main>
 <section class="hero"><div class="wrap">
   <p class="eyebrow">Browser extension · Chromium · plain JavaScript, no build step · MIT</p>
-  <h1>Two languages, on the film's own clock.</h1>
-  <p class="lead">Find a subtitle for whatever is playing in the tab, draw it over the video in step with the player, and put the language you are learning beside the one you already know. With study mode on, the words that are rare in film dialogue are underlined and their meanings appear at the side as the film runs.</p>
+  <h1>Keep the new words from tonight's film.</h1>
+  <p class="lead">One key saves a word with the line it was said in, the same moment in the other subtitle and the timestamp. The extension finds a subtitle for whatever plays in the tab, keeps it on the player's own clock beside the language you know, and underlines the words that are rare in film dialogue.</p>
   <div class="cta"><a class="btn btn-solid" href="#install">Install</a><a class="btn btn-quiet" href="https://github.com/mmdemirbas/subtitle-study-tool" rel=noopener><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.42-3.58-8-8-8z"/></svg>Source on GitHub</a></div>
+  
   <div class="stats"><div><b>2</b><span>subtitles at once, on one clock</span></div><div><b>30,000</b><span>words per language, ranked for film dialogue</span></div><div><b>623</b><span>tests and checks that need no browser</span></div></div>
   <div class="visual"><figure class="hero-fig frame window"><div class="bar"><i></i><i></i><i></i></div><img src="assets/study.png" alt="A night scene with an English and a Turkish subtitle along the bottom; the rare word &quot;ephemeral&quot; is underlined in the English line, and a study box at the top left gives its pronunciation, the Turkish &quot;geçici&quot; and two senses" loading="eager" width="1280" height="720"></figure></div>
 </div></section>
@@ -46,7 +47,7 @@
   
 </div></section>
 <section id="install"><div class="wrap">
-  <div class="section-head"><h2>Install</h2><p>Not in a store: load it unpacked. No build step.</p></div>
+  <div class="section-head"><h2>Install</h2><p class="release">No release yet: load it from a clone, below.</p><p>Not in a store: load it unpacked. No build step.</p></div>
   <div class="install two"><div><h3>Load the extension</h3><pre class="code"><code>git clone \
   https://github.com/mmdemirbas/subtitle-study-tool
 
@@ -69,11 +70,17 @@ cp config.example.json config.local.json
   <div class="section-head"><h2>Go deeper</h2></div>
   <div class="links"><a class="link-card" href="https://github.com/mmdemirbas/subtitle-study-tool#readme" rel=noopener><b>README</b><span>The two problems it answers, what each directory is, and the test data.</span><small>GitHub</small></a><a class="link-card" href="https://github.com/mmdemirbas/subtitle-study-tool/tree/main/browser-extension#readme" rel=noopener><b>The extension</b><span>Using it, two subtitles at once, study mode, and how it works out what is playing.</span><small>browser-extension/</small></a><a class="link-card" href="https://github.com/mmdemirbas/subtitle-study-tool/tree/main/subtitle-daemon#readme" rel=noopener><b>The daemon</b><span>Setup, quota, endpoints, and how a search resolves.</span><small>subtitle-daemon/</small></a></div>
 </div></section>
+
+<section id="feedback"><div class="wrap">
+  <div class="section-head"><h2>Feedback</h2><p>Issues and discussions are public, so an answer given once is there for the next person with the same question.</p></div>
+  <div class="links"><a class="link-card" href="https://github.com/mmdemirbas/subtitle-study-tool/issues/new?template=bug.yml" rel=noopener><b>Report a problem</b><span>Something does not work the way this page says. The form asks for the version and the steps.</span></a><a class="link-card" href="https://github.com/mmdemirbas/subtitle-study-tool/issues/new?template=idea.yml" rel=noopener><b>Suggest an idea</b><span>A missing feature, or a step that was harder than it should be.</span></a><a class="link-card" href="https://github.com/mmdemirbas/subtitle-study-tool/discussions" rel=noopener><b>Ask a question</b><span>Not sure it is a bug, or want to talk an idea through first.</span></a></div>
+</div></section>
 </main>
 
 <footer><div class="wrap">
   <span>Subtitle Study Tool</span>
   <span class="spacer"></span>
+  <a href="#feedback">Feedback</a>
   <a href="https://github.com/mmdemirbas/subtitle-study-tool" rel="noopener">GitHub</a>
   <a href="https://mdemirbas.com/en/projects/subtitle-study-tool/" rel="noopener">Muhammed Demirbaş</a>
   <a href="https://mdemirbas.com/" rel="noopener">Other projects</a>
