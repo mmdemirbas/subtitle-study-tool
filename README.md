@@ -1,8 +1,10 @@
 # subtitle-study-tool
 
-Workspace for everything subtitle-related: getting subtitles onto the screen
-for something that has none, and studying a foreign-language film once they
-are there.
+Learn a language from the films you watch: keep each new word with the line it
+was said in, and read two subtitles side by side in step with the player. This
+repository holds the browser extension that does it and the tools around it: a
+local subtitle daemon, a viewer, an `.srt` translator, and Whisper transcription
+for a film nobody has subtitled.
 
 ![A night scene with an English and a Turkish subtitle along the bottom; the rare word "ephemeral" is underlined, and a study box gives its pronunciation, the Turkish "geçici" and two senses](docs/images/study.png)
 
