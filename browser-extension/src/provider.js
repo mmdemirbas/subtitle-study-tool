@@ -32,6 +32,9 @@ const DEFAULT_LANGUAGES = ["en", "tr"];
  * burst of calls and short enough that starting the daemon takes effect while
  * the user is still looking at the screen. */
 const PROBE_TTL_MS = 5000;
+// How long a search or a fetch waits for the first half of a convergence. See
+// pushedUp.
+const PUSH_WAIT_MS = 3000;
 
 let probe = { at: 0, up: false, why: "" };
 let lastUp = false;
@@ -106,10 +109,10 @@ export async function daemonUp({ force = false } = {}) {
   probe = { at: Date.now(), up, why };
   await noteDaemon(up, why);
 
-  /* Coming back up is the moment to converge the two caches, and it has to
-   * finish before anything searches: a search that ran first would rank against
-   * a stale view of what is held and could spend a download on a file the other
-   * side already has. */
+  /* Coming back up is the moment to converge the two caches, and a search
+   * waits for it: one that ran first would rank against a stale view of what is
+   * held and could spend a download on a file the other side already has. It
+   * waits a few seconds and no longer - see pushedUp for what that costs. */
   if (up && !lastUp) {
     const started = Date.now();
     let firstMs = null;
@@ -141,7 +144,25 @@ async function settled() {
  * did not is over there now, and what was deleted here is forgotten there. */
 async function pushedUp() {
   if (!pushed) return;
-  await pushed;
+  /* For a few seconds, not for as long as it takes.
+   *
+   * Measured from the running log on 2026-11-11: a search waited 26.5 seconds
+   * here for a convergence that moved nothing, in front of a call the daemon
+   * answered in 0.4. The wait exists so a search does not rank against a daemon
+   * that has not yet been told what this side holds - which matters only when
+   * something is actually being pushed, and costs at most a download of a
+   * different upload of a film already held: the file itself is answered from
+   * this side's store before the daemon is asked, see fetchSubtitle. That is a
+   * small risk on a rare case, against half a minute on a common one. The
+   * convergence carries on behind; only the waiting stops - and it stops for
+   * the searches after this one too, or each of them would pay the same three
+   * seconds for as long as the convergence took. */
+  const waited = pushed;
+  const late = await Promise.race([
+    waited.then(() => false),
+    new Promise((done) => setTimeout(() => done(true), PUSH_WAIT_MS)),
+  ]);
+  if (late && pushed === waited) pushed = null;
 }
 
 /** Whichever side is going to answer, plus why. */

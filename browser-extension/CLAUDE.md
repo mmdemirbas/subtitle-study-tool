@@ -1642,6 +1642,7 @@ themselves; the fourth needs a real browser, and says so if it cannot find one.
 
 ```bash
 node tests/worker.mjs          # the service worker, with Chrome stubbed
+node tests/stalled-sync.mjs    # a search in front of a convergence that never ends
 python3 tests/serve.py         # then open, in a browser:
 #   http://127.0.0.1:8997/tests/harness.html    the overlay in a deliberately hostile page
 #   http://127.0.0.1:8997/tests/fallback.html   the fetch path without the daemon
