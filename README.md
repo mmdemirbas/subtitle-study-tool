@@ -110,6 +110,12 @@ Left behind deliberately: the `whisper.cpp` clone (upstream source, 3 GB with
 weights — rebuilt by the setup script), the sample `.wav`/`.mp3` audio, and an
 empty `subtitle-gen/gemini/` directory.
 
+## Feedback
+
+- Something broken? [Report a problem](https://github.com/mmdemirbas/subtitle-study-tool/issues/new?template=bug.yml).
+- An idea, or a step that was harder than it should be? [Suggest an idea](https://github.com/mmdemirbas/subtitle-study-tool/issues/new?template=idea.yml).
+- A question, or not sure it is a bug? [Start a discussion](https://github.com/mmdemirbas/subtitle-study-tool/discussions).
+
 ## License
 
 MIT, see [LICENSE](LICENSE). The word-frequency and phrase lists under
