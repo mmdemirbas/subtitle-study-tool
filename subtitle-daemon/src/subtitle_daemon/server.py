@@ -736,6 +736,13 @@ class Service:
         try:
             candidates = client.features(query)
         except OpenSubtitlesError as err:
+            # No answer at all is not "the index could not help". The search
+            # that would follow goes to the same host, so it waits out the same
+            # timeout to be told the same thing. Measured from the running log
+            # on 2026-11-13: about 40 seconds on /features, then 40 more on
+            # /subtitles, 81 seconds to say "could not reach OpenSubtitles".
+            if err.unreachable:
+                raise
             # The index is an optimisation, not a requirement. Losing it costs
             # precision, not the search.
             logger.warning("feature lookup failed, falling back to fuzzy search: %s", err)

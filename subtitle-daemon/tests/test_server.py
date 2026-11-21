@@ -447,6 +447,26 @@ def test_features_failure_degrades_to_fuzzy_search(http) -> None:
     assert stub.searches >= 1
 
 
+def test_an_unreachable_index_is_not_asked_a_second_time(http) -> None:
+    """The fuzzy search goes to the same host, so it waits out the same timeout.
+
+    Measured from the running log on 2026-11-13: about 40 seconds on /features,
+    then 40 more on /subtitles, 81 in all to say "could not reach
+    OpenSubtitles". An index that answered with an error is the case above and
+    still degrades; one that did not answer ends the search there.
+    """
+    base, stub = http
+
+    def silent(_query: str):
+        raise OpenSubtitlesError("could not reach OpenSubtitles: timed out", unreachable=True)
+
+    stub.features = silent  # type: ignore[assignment]
+    _status, payload = _get(base, "/search?query=Sicario")
+
+    assert stub.searches == 0
+    assert "could not reach OpenSubtitles" in payload["error"]
+
+
 def test_the_mercy_regression(http) -> None:
     """A common title cannot be resolved on title similarity alone.
 

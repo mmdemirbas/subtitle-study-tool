@@ -11,13 +11,24 @@
 
 export const API_BASE = "https://api.opensubtitles.com/api/v1";
 export const USER_AGENT = "subtitle-study-tool v0.1.0";
-const TIMEOUT_MS = 20000;
+/* How long one call may wait. It was 20 seconds.
+ *
+ * Measured from the running log, 2026-11-10 to 11-21, 127 searches: the calls
+ * that answered took 0.1 to 5.2 seconds but for one at 11.2, and the ones that
+ * never answered ran to the limit. Ten keeps every answer but that one and
+ * halves the wait for the ones that were never coming. The daemon's client
+ * carries the same number. */
+const TIMEOUT_MS = 10000;
 
 export class OpenSubtitlesError extends Error {
-  constructor(message, { status = null, quotaExceeded = false } = {}) {
+  constructor(message, { status = null, quotaExceeded = false, unreachable = false } = {}) {
     super(message);
     this.name = "OpenSubtitlesError";
     this.status = status;
+    /* No answer at all, as opposed to an answer that is an error. The
+     * difference decides whether asking the same host again is worth it; see
+     * pickFeature in local.js. */
+    this.unreachable = unreachable;
     // Separated from a generic failure because the remedy differs: wait or sign
     // in, rather than retry.
     this.quotaExceeded = quotaExceeded;
@@ -319,9 +330,11 @@ async function withTimeout(run) {
     return await run(controller.signal);
   } catch (error) {
     if (error.name === "AbortError") {
-      throw new OpenSubtitlesError("OpenSubtitles did not respond in time");
+      throw new OpenSubtitlesError("OpenSubtitles did not respond in time", { unreachable: true });
     }
-    throw new OpenSubtitlesError(`could not reach OpenSubtitles: ${error.message}`);
+    throw new OpenSubtitlesError(`could not reach OpenSubtitles: ${error.message}`, {
+      unreachable: true,
+    });
   } finally {
     clearTimeout(timer);
   }

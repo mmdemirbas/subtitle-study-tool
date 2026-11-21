@@ -406,7 +406,12 @@ export class LocalService {
     let candidates;
     try {
       candidates = await this.client.features(query);
-    } catch {
+    } catch (error) {
+      /* No answer at all is not "the index could not help". The search that
+       * would follow goes to the same host, so it waits out the same timeout
+       * to be told the same thing: 81 seconds for one search on 2026-11-13,
+       * half of it on each call. Same rule as _pick_feature in the daemon. */
+      if (error?.unreachable) throw error;
       // The index is an optimisation, not a requirement. Losing it costs
       // precision, not the search.
       return { best: null, rivals: [] };

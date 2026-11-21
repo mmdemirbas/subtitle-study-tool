@@ -28,15 +28,29 @@ from .config import API_BASE, USER_AGENT
 
 logger = logging.getLogger(__name__)
 
-TIMEOUT_SECONDS = 20
+# How long one call may wait. It was 20, and that is per attempt at a
+# connection rather than per call, so a host with two addresses that answers on
+# neither held a call for 40.
+#
+# Measured from the running log, 2026-11-10 to 11-21, 127 searches: the calls
+# that answered took 0.1 to 5.2 seconds but for one at 11.2, and the ones that
+# never answered took 40 each. Ten keeps every answer but that one and halves
+# the wait for the ones that were never coming.
+TIMEOUT_SECONDS = 10
 
 
 class OpenSubtitlesError(RuntimeError):
     """An API call failed in a way the caller should surface to the user."""
 
-    def __init__(self, message: str, *, status: int | None = None) -> None:
+    def __init__(
+        self, message: str, *, status: int | None = None, unreachable: bool = False
+    ) -> None:
         super().__init__(message)
         self.status = status
+        # No answer at all, as opposed to an answer that is an error. The
+        # difference decides whether asking the same host again is worth it;
+        # see _pick_feature in server.py.
+        self.unreachable = unreachable
 
 
 class QuotaExceededError(OpenSubtitlesError):
@@ -327,7 +341,16 @@ class Client:
         except urllib.error.HTTPError as err:
             raise _translate_http_error(err) from err
         except urllib.error.URLError as err:
-            raise OpenSubtitlesError(f"could not reach OpenSubtitles: {err.reason}") from err
+            raise OpenSubtitlesError(
+                f"could not reach OpenSubtitles: {err.reason}", unreachable=True
+            ) from err
+        except TimeoutError as err:
+            # A timeout while READING is not a URLError - urlopen only wraps
+            # what goes wrong on the way in - so it used to leave here as a
+            # bare exception and reach the reader as a 500.
+            raise OpenSubtitlesError(
+                "could not reach OpenSubtitles: timed out", unreachable=True
+            ) from err
         finally:
             calls = getattr(self._timed, "calls", None)
             if calls is not None:

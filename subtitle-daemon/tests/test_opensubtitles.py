@@ -197,3 +197,29 @@ def test_a_call_that_fails_is_recorded_too(monkeypatch: pytest.MonkeyPatch) -> N
     with pytest.raises(opensubtitles.OpenSubtitlesError):
         client.features("The Matrix")
     assert [path for path, _ms in calls] == ["/features"]
+
+
+def test_no_answer_is_told_apart_from_an_answer_that_is_an_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    # The search asks the same host twice. Whether the second call is worth
+    # making depends on which of these the first one was.
+    def raising(error: Exception) -> Any:
+        def refuse(*_a: object, **_k: object) -> None:
+            raise error
+
+        return refuse
+
+    client = opensubtitles.Client("key")
+    refused = urllib.error.HTTPError("https://x", 503, "unavailable", None, io.BytesIO(b"{}"))  # type: ignore[arg-type]
+    for error, unreachable in (
+        (urllib.error.URLError("timed out"), True),
+        # A timeout while reading is not a URLError, and used to leave as a
+        # bare exception.
+        (TimeoutError("The read operation timed out"), True),
+        (refused, False),
+    ):
+        monkeypatch.setattr(opensubtitles.urllib.request, "urlopen", raising(error))
+        with pytest.raises(opensubtitles.OpenSubtitlesError) as caught:
+            client.features("The Matrix")
+        assert caught.value.unreachable is unreachable, repr(error)

@@ -222,6 +222,10 @@
         // --- OpenSubtitles ---
         if (target.includes("/features")) {
           calls.features++;
+          // The index not answering, and the index answering with an error:
+          // a case asks for one or the other.
+          if (window.__features === "unreachable") throw new TypeError("Failed to fetch");
+          if (window.__features === "refusing") return json({ message: "unavailable" }, 503);
           return json({ data: [feature] });
         }
         if (target.includes("/subtitles")) {
@@ -276,6 +280,43 @@
         if (!found.results.length) throw new Error("no results");
         if (found.resolved?.imdb_id !== "32430579") throw new Error("title was not resolved");
         if (!calls.features) throw new Error("/features was never consulted");
+      });
+
+      check("an index that does not answer is not followed by a search of the same host", async () => {
+        /* The fuzzy search goes where the index lookup went, so it waits out
+         * the same timeout to be told the same thing. Measured from the running
+         * log on 2026-11-13, on the daemon's side of this same rule: about 40
+         * seconds on /features, then 40 more on /subtitles, 81 in all to say
+         * "could not reach OpenSubtitles". */
+        await setDaemon(false);
+        reset();
+        window.__features = "unreachable";
+        let found;
+        try {
+          found = await provider.search({ title: "Nobody Answers", languages: ["en"] });
+        } finally {
+          window.__features = "";
+        }
+        if (!/could not reach OpenSubtitles/.test(found.error || ""))
+          throw new Error(`said "${found.error}"`);
+        if (calls.features !== 1 || calls.subtitles !== 0)
+          throw new Error(`${calls.features} index calls, ${calls.subtitles} searches`);
+      });
+
+      check("an index that answers with an error still leaves the search by name", async () => {
+        // The other half: the index is precision, and losing it must not lose
+        // the search. Only silence ends it early.
+        await setDaemon(false);
+        reset();
+        window.__features = "refusing";
+        let found;
+        try {
+          found = await provider.search({ title: "Somebody Refuses", languages: ["en"] });
+        } finally {
+          window.__features = "";
+        }
+        if (!found.results.length || !calls.subtitles)
+          throw new Error(`${found.results.length} results from ${calls.subtitles} searches`);
       });
 
       check("the extension's own search says which results it identified", async () => {
