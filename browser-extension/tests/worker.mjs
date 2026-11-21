@@ -2831,6 +2831,47 @@ Short stamp
     same(first) && same(second), `native ${same(first)}, loop ${same(second)}`);
 }
 
+/* --- a daemon that is there and does not answer --------------------------------
+ *
+ * The probe in front of a search had no limit. From the running log on
+ * 2026-11-14: 53.4 seconds of it, in front of a search the daemon then
+ * answered in 2.0. The other wait that had none, for the convergence, is in
+ * tests/stalled-sync.mjs: it needs a store that never answers, and the one in
+ * this file refuses every open. */
+{
+  const provider = await import("../src/provider.js");
+  const { health, DaemonDownError } = await import("../src/daemon.js");
+  const stubbed = globalThis.fetch;
+  // A socket that accepts and then says nothing, which the stub above cannot
+  // be: it ignores the signal, and the signal is the thing under test.
+  const silence = (options) => new Promise((_resolve, reject) => {
+    options?.signal?.addEventListener("abort", () => reject(options.signal.reason));
+  });
+  // AbortSignal.timeout does not keep Node alive: with nothing else pending the
+  // process ends in the middle of the wait, and no case below it is reported.
+  const awake = setInterval(() => {}, 1000);
+  try {
+    globalThis.fetch = async (url, options) => silence(options);
+    const started = Date.now();
+    let failure = null;
+    try {
+      await health();
+    } catch (error) {
+      failure = error;
+    }
+    const took = Date.now() - started;
+    t("a daemon that does not say it is there within three seconds is not there",
+      failure instanceof DaemonDownError && took >= 2500 && took < 4500, `${failure?.name} after ${took}ms`);
+    t("and it is not mistaken for a stranger on the port",
+      failure?.foreign === false, `foreign ${failure?.foreign}: ${failure?.message}`);
+    t("so the work goes to the extension's own path",
+      (await provider.daemonUp({ force: true })) === false);
+  } finally {
+    clearInterval(awake);
+    globalThis.fetch = stubbed;
+  }
+}
+
 for (const r of results) console.log(r.ok ? "PASS" : "FAIL", "-", r.name, r.ok ? "" : `→ ${r.detail}`);
 
 console.log(`\n${results.filter((r) => r.ok).length}/${results.length} passed`);

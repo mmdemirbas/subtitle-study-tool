@@ -63,7 +63,10 @@ async function call(path, { timeoutMs = 0, ...options } = {}) {
      * to start a daemon that is running and merely slow sends them to fix the
      * wrong thing. */
     if (error?.name === "TimeoutError") {
-      throw new Error(`The daemon did not answer within ${Math.round(timeoutMs / 1000)}s.`);
+      const late = new Error(`The daemon did not answer within ${Math.round(timeoutMs / 1000)}s.`);
+      // Carried apart from the sentence, for the same reason `status` is below.
+      late.timedOut = true;
+      throw late;
     }
     // fetch only rejects on a transport failure, which here means nothing is
     // listening on the port. Distinguish it so the UI can say something useful
@@ -97,11 +100,24 @@ async function call(path, { timeoutMs = 0, ...options } = {}) {
  * `default_languages` is the cheapest thing in the reply that a page cannot
  * produce by accident: the daemon always sends the list, and a document, an
  * empty body and an unrelated JSON API all fail it. */
+/* How long the question "are you there" may take.
+ *
+ * It had no limit, and everything waits on it: a search asks it first.
+ * Measured from the running log on 2026-11-14: one probe took 53.4 seconds in
+ * front of a search the daemon then answered in 2.0. /health reads nothing and
+ * asks nobody, so a daemon that has not said so in three seconds is not going
+ * to be quicker about the search - and the extension can do the search itself. */
+const HEALTH_TIMEOUT_MS = 3000;
+
 export async function health() {
   let payload;
   try {
-    payload = await call("/health");
+    payload = await call("/health", { timeoutMs: HEALTH_TIMEOUT_MS });
   } catch (error) {
+    /* Late is "not there" for this request, and it is not the foreign case
+     * below: nothing answered, so nothing wrong answered. The plain error sends
+     * the work to the extension's own path and leaves the advice alone. */
+    if (error?.timedOut) throw new DaemonDownError(error.message);
     /* An HTTP error from /health is something else on the port, not a daemon
      * with a problem - the daemon has no failing path here, and a crash inside
      * one closes the connection rather than answering.
