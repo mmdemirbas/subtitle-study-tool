@@ -209,6 +209,19 @@
         if (rowCount() !== MANY) throw new Error(`clearing the box left ${rowCount()} rows`);
       });
 
+      await check("an empty list says so once and leaves nothing to delete", async () => {
+        /* Both lists said "Nothing ... yet" twice, one line above the other,
+         * over a Delete all and two Exports that could still be pressed. */
+        await reload(0);
+        for (const id of ["cacheLine", "deckLine"])
+          if (at(id).checkVisibility()) throw new Error(`${id} still reads "${at(id).textContent}"`);
+        if (at("cacheEmpty").hidden || at("deckEmpty").hidden) throw new Error("nothing says it is empty");
+        for (const id of ["clearAll", "deckClear", "deckExportTsv", "deckExportJson"])
+          if (!at(id).disabled) throw new Error(`${id} can be pressed with nothing there`);
+        await reload(3);
+        if (at("clearAll").disabled) throw new Error("Delete all stayed off once there was something");
+      });
+
       const box = document.getElementById("results");
       for (const r of results) {
         const line = document.createElement("div");

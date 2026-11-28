@@ -164,7 +164,8 @@ function drawCache() {
   el("cacheLine").textContent = cacheEntries.length
     ? (needle ? `${said}, of ${cacheEntries.length}` : said) +
       (cacheDaemonRunning ? "" : " — the daemon is stopped, so only this side is listed")
-    : "Nothing downloaded yet";
+    : ""; // the box below says so, with the key that fills it
+  el("clearAll").disabled = cacheEntries.length === 0;
   el("cacheEmpty").hidden = cacheEntries.length > 0;
   // A search that matched nothing is not an empty store, and saying "nothing
   // downloaded yet" to someone holding 273 subtitles reads as data loss.
@@ -265,7 +266,8 @@ function drawDeck() {
     ? needle
       ? `${shown.length} of ${deckEntries.length} saved`
       : `${deckEntries.length} saved`
-    : "Nothing saved yet";
+    : "";
+  for (const id of ["deckExportTsv", "deckExportJson", "deckClear"]) el(id).disabled = deckEntries.length === 0;
   el("deckEmpty").hidden = deckEntries.length > 0;
   // Same distinction as the cache: nothing matched is not nothing saved.
   el("deckNoMatch").hidden = !(deckEntries.length > 0 && shown.length === 0);

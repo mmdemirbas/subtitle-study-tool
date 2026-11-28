@@ -81,6 +81,10 @@ h2 {
   font-weight: 600;
 }
 
+.status:empty {
+  display: none;
+}
+
 .status[data-kind="daemon"] { color: #2e9e63; }
 .status[data-kind="extension"] { color: var(--accent); }
 .status[data-kind="stuck"] { color: #c2503f; }
@@ -162,8 +166,13 @@ button {
   cursor: pointer;
 }
 
-button:hover {
+button:hover:not(:disabled) {
   border-color: var(--muted);
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: default;
 }
 
 button.primary {
@@ -360,7 +369,7 @@ button.link {
   border-color: transparent;
 }
 
-button.link:hover {
+button.link:hover:not(:disabled) {
   color: #ab4321;
   border-color: var(--line);
 }
@@ -384,7 +393,7 @@ button.link:hover {
   display: none;
 }
 
-button.danger:hover {
+button.danger:hover:not(:disabled) {
   color: #fff;
   background: #c2503f;
   border-color: transparent;
