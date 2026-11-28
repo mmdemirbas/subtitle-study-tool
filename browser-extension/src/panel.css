@@ -2122,6 +2122,13 @@ button.sso-more {
   margin-top: var(--sso-s2);
 }
 
+.sso-sync__unit {
+  flex: none;
+  margin-left: calc(2px - var(--sso-s2));
+  font-size: var(--sso-t-small);
+  color: var(--sso-ink-3);
+}
+
 /* Focused as a whole when it was opened from the keyboard, and the ring is how
  * that is seen. */
 .sso-panel:focus-visible {

@@ -13266,6 +13266,40 @@
         }
       });
 
+      check("the timing says its unit, its sign and what resetting undoes", async () => {
+        await window.__ssoPanel.show();
+        await sleep(150);
+        const card = [...panelShadow().querySelectorAll(".sso-track")].find((c) => !c.hidden);
+        const field = card.querySelector(".sso-sync__field");
+        if (field.nextElementSibling?.textContent !== "s") throw new Error("the number has no unit");
+        if (!/negative shows lines earlier/i.test(field.title)) throw new Error(`it says "${field.title}"`);
+        const sheet = await openSettings();
+        const captions = [...sheet.querySelectorAll(".sso-keys > span")].map((n) => n.textContent);
+        sheet.querySelector(".sso-icon--close").click();
+        if (captions.includes("Reset offset") || !captions.includes("Reset timing"))
+          throw new Error(`the keys read ${captions.join(", ")}`);
+      });
+
+      check("the note about the line keys names the keys as they are bound", async () => {
+        const was = window.__ssoApi.status().settings.keysEnabled;
+        await window.__ssoPanel.show();
+        window.__ssoApi.resetKeys();
+        try {
+          const sheet = await openSettings();
+          const note = () => [...sheet.querySelectorAll(".sso-note")]
+            .find((n) => n.textContent.startsWith("Lines of the selected")).textContent;
+          window.__ssoApi.updateSettings({ keysEnabled: true, keys: { prevLine: "q", nextLine: "" } });
+          await sleep(150);
+          if (!note().includes("Q plays the line again") || /skips|With the keys on|\bT\b|\bY\b/.test(note()))
+            throw new Error(`the note says "${note()}"`);
+          sheet.querySelector(".sso-icon--close").click();
+        } finally {
+          window.__ssoApi.resetKeys();
+          window.__ssoApi.updateSettings({ keysEnabled: was });
+          await sleep(100);
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by

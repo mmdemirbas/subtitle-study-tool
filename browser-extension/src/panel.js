@@ -45,7 +45,8 @@
   const KEY_FIELDS = [
     ["earlier", "Subtitles earlier"],
     ["later", "Subtitles later"],
-    ["reset", "Reset offset"],
+    // Speed and acts go back too, so not "offset".
+    ["reset", "Reset timing"],
     ["prevLine", "Line again"],
     ["nextLine", "Next line"],
     ["toggleOverlay", "Hide / show"],
@@ -1221,6 +1222,8 @@
    * that is rewriting it several times a second. A hundredth of a second is
    * four times finer than a film frame. */
   const offsetSeconds = (ms) => (Math.round(ms) / 1000).toFixed(2);
+  // The offset is added to the file's times: below zero is sooner.
+  const OFFSET_SIGN = "Seconds. Negative shows lines earlier, positive later.";
 
   function splitName(name) {
     let at = -1;
@@ -2682,7 +2685,7 @@
     // hundredths - a 0.25 step would mark three readings in four invalid.
     offsetField.step = "any";
     offsetField.className = "sso-sync__field";
-    offsetField.title = "Seconds. Negative brings the subtitle forward.";
+    offsetField.title = OFFSET_SIGN;
     offsetField.setAttribute("aria-label", "Offset in seconds");
     const commitField = () => {
       const seconds = Number(offsetField.value);
@@ -2790,6 +2793,12 @@
      * distance the eye has to carry a pattern across - from 100px to 66. */
     right.insertBefore(offsetField, learnChip);
     right.insertBefore(offsetReset, learnChip);
+    // The number's unit, which only a tooltip used to say.
+    const offsetUnit = document.createElement("span");
+    offsetUnit.className = "sso-sync__unit";
+    offsetUnit.textContent = "s";
+    offsetUnit.setAttribute("aria-hidden", "true");
+    right.insertBefore(offsetUnit, offsetReset);
 
     const timing = document.createElement("div");
     timing.className = "sso-sync__time";
@@ -5026,6 +5035,19 @@
     return wrap;
   }
 
+  /* Said from the bindings as they are. It named T and Y whatever they had been
+   * changed to, including to nothing. */
+  function lineKeysNote(settings) {
+    const lead = "Lines of the selected subtitle.";
+    const { prevLine, nextLine } = settings.keys;
+    const does = [
+      prevLine && `${describeKey(prevLine)} plays the line again`,
+      nextLine && `${describeKey(nextLine)} skips ahead`,
+    ].filter(Boolean).join(" and ");
+    if (!does) return `${lead} Neither has a key at the moment.`;
+    return `${lead} ${settings.keysEnabled ? "" : "With the keys on, "}${does}.`;
+  }
+
   function buildWatching() {
     const wrap = section("While watching");
 
@@ -5045,9 +5067,9 @@
       "Pause when a line finishes. Press play to carry on to the end of the next one.";
 
     const note = document.createElement("p");
-    note.className = "sso-note";
-    note.textContent =
-      "Lines of the selected subtitle. With the keys on, T plays the line again and Y skips ahead.";
+    note.className = "sso-note sso-linekeys";
+    note.textContent = lineKeysNote(api.status().settings);
+    el.lineKeys = note;
 
     /* On by default, and here so it can be switched off: it moves the lead by
      * itself, which a reader who prefers their lines early has every right
@@ -5677,7 +5699,7 @@
         ? `Seconds, for the whole subtitle. This file is lined up in ${acts} acts - `
           + `the advertising breaks fall in different places in the two releases - `
           + `and nudging moves all of them together.`
-        : "Seconds. Negative brings the subtitle forward.") + carries;
+        : OFFSET_SIGN) + carries;
       /* A hidden subtitle says so on its card. The menu item it was toggled
        * from is not on screen to carry the state, and a subtitle that has
        * vanished from the picture with nothing in the panel saying why is the
@@ -5792,6 +5814,7 @@
     // rather than as a switch somebody turned off.
     if (el.diagnostics) el.diagnostics.input.checked = settings.diagnostics !== false;
     el.keysOff.hidden = Boolean(settings.keysEnabled);
+    if (el.lineKeys) el.lineKeys.textContent = lineKeysNote(settings);
     for (const [name] of KEY_FIELDS) {
       const key = settings.keys[name];
       el.keyButtons[name].textContent = describeKey(key);
