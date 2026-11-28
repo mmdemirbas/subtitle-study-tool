@@ -13199,6 +13199,41 @@
         }
       });
 
+      check("the results say what their marks mean, and all of them can be reached", async () => {
+        /* "Found 50", thirty rows, and nothing about the other twenty; and
+         * "dl", "HI", "AI" and a star with no word on what any of them is. */
+        await window.__ssoPanel.show();
+        const many = someResults(50);
+        Object.assign(many[0], { hearing_impaired: true, ai_translated: true, ratings: 7.5, votes: 12, cached: true });
+        many[1].machine_translated = true;
+        window.__stubDaemon = {
+          pageContext: () => ({}),
+          search: () => ({ results: many, auto_attach_threshold: 0.75 }),
+        };
+        try {
+          window.__ssoPanel.openFind(0);
+          await sleep(150);
+          findBox().value = "many";
+          [...findScreen().querySelectorAll("button")].find((b) => b.textContent === "Search").click();
+          await sleep(250);
+          const unexplained = [...findScreen().querySelectorAll(".sso-tag, .sso-results__head span")]
+            .filter((node) => node.textContent && !node.title).map((node) => node.textContent);
+          if (unexplained.length) throw new Error(`nothing says what ${unexplained.join(", ")} means`);
+          const count = () => findScreen().querySelectorAll(".sso-result").length;
+          if (count() !== 30) throw new Error(`${count()} rows at first`);
+          const more = findScreen().querySelector(".sso-more");
+          if (!more || more.hidden) throw new Error("no way to the other twenty");
+          more.click();
+          await sleep(150);
+          if (count() !== 50) throw new Error(`${count()} rows after asking for more`);
+          if (!more.hidden) throw new Error("still offering more");
+        } finally {
+          window.__stubDaemon = null;
+          findBox().value = "";
+          panelShadow().querySelector(".sso-panel__back").click();
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by

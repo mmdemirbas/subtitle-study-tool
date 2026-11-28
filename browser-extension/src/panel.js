@@ -3854,14 +3854,35 @@
     el.resultsHead = document.createElement("div");
     el.resultsHead.className = "sso-results__head";
     el.resultsHead.hidden = true;
-    for (const label of ["", "", "year", "dl", "words"]) {
+    for (const [label, means] of [
+      ["", ""],
+      ["", ""],
+      ["year", "The year the film or episode came out"],
+      ["dl", "How many times it has been downloaded from OpenSubtitles"],
+      ["words", "How many words the file has to say, counted once it is on disk"],
+    ]) {
       const cell = document.createElement("span");
       cell.textContent = label;
+      cell.title = means;
       el.resultsHead.append(cell);
     }
 
     el.results = document.createElement("ul");
     el.results.className = "sso-results";
+
+    /* The rest of the list. It stopped at a screenful under a line saying how
+     * many were found, with nothing to say where the others had gone. */
+    el.moreResults = button("", {
+      onClick: () => {
+        const first = el.results.children.length;
+        resultLimit += RESULT_PAGE;
+        renderResults(lastResults, lastThreshold);
+        // The press may have taken its own button away.
+        if (el.moreResults.hidden) el.results.children[first]?.firstElementChild?.focus();
+      },
+    });
+    el.moreResults.className = "sso-more";
+    el.moreResults.hidden = true;
 
     el.search = section("From OpenSubtitles");
     el.search.classList.add("sso-find__search");
@@ -3873,6 +3894,7 @@
       el.languageFilter,
       el.resultsHead,
       el.results,
+      el.moreResults,
     );
 
     wrap.append(el.into, el.findFor, el.own, el.make, el.search);
@@ -3957,6 +3979,8 @@
   }
 
   let languageChoice = "";
+  const RESULT_PAGE = 30;
+  let resultLimit = RESULT_PAGE;
   // What the last search said does not exist, for the offer to make it.
   let lastMissing = [];
 
@@ -4021,6 +4045,7 @@
         const b = button("", {
           onClick: () => {
             languageChoice = value;
+            resultLimit = RESULT_PAGE;
             renderLanguageFilter(results);
             renderResults(results, lastThreshold);
           },
@@ -4443,6 +4468,7 @@
     makeContext = null;
     languageChoice = "";
     el.results?.replaceChildren();
+    if (el.moreResults) el.moreResults.hidden = true;
     if (el.languageFilter) el.languageFilter.hidden = true;
     if (el.tryBest) el.tryBest.hidden = true;
     if (el.tryNext) el.tryNext.hidden = true;
@@ -4466,6 +4492,7 @@
   async function searchAndShow(query) {
     const mine = ++searchSeq;
     el.results.replaceChildren();
+    el.moreResults.hidden = true;
     el.resultsHead.hidden = true;
     el.tryBest.hidden = true;
     el.tryNext.hidden = true;
@@ -4538,6 +4565,7 @@
 
     lastThreshold = response.auto_attach_threshold ?? 0.75;
     languageChoice = "";
+    resultLimit = RESULT_PAGE;
     renderLanguageFilter(lastResults);
     renderResults(lastResults, lastThreshold);
     // The offer reads the search's absence note, so it is redrawn with it.
@@ -4590,7 +4618,7 @@
 
     el.resultsHead.hidden = shown.length === 0;
     el.results.replaceChildren(
-      ...shown.slice(0, 30).map((result) => {
+      ...shown.slice(0, resultLimit).map((result) => {
         const item = document.createElement("li");
         const b = document.createElement("button");
         b.type = "button";
@@ -4625,7 +4653,8 @@
         const flags = document.createElement("span");
         flags.className = "sso-result__flags";
         if (!result.identified && result.match_score != null && result.match_score < threshold) {
-          flags.append(tag("weak match", "sso-tag--weak"));
+          flags.append(tag("weak match", "sso-tag--weak",
+            "Its name does not look much like what was searched for"));
         }
         /* A file this daemon made. Its release string already says from what
          * and by which model; the chip is what makes it tell at a glance from
@@ -4634,20 +4663,29 @@
           const chip = tag("made here", "sso-tag--free");
           chip.title = result.release || "Made by the daemon from another subtitle";
           flags.append(chip);
-        } else if (result.cached) flags.append(tag("on disk", "sso-tag--free"));
+        } else if (result.cached) {
+          flags.append(tag("on disk", "sso-tag--free", "Already downloaded, so attaching it is free"));
+        }
         if (result.foreign_parts_only) {
           const chip = tag("foreign parts", "sso-tag--weak");
           chip.title = "Only the lines spoken in another language, not the whole film.";
           flags.append(chip);
         }
-        if (result.ai_translated) flags.append(tag("AI", "sso-tag--weak"));
-        else if (result.machine_translated) flags.append(tag("machine", "sso-tag--weak"));
-        if (result.hearing_impaired) flags.append(tag("HI"));
+        if (result.ai_translated) {
+          flags.append(tag("AI", "sso-tag--weak", "Translated by an AI model, not by a person"));
+        } else if (result.machine_translated) {
+          flags.append(tag("machine", "sso-tag--weak", "Machine translated, not by a person"));
+        }
+        if (result.hearing_impaired) {
+          flags.append(tag("HI", "",
+            "For the hearing impaired: sounds are described and speakers named"));
+        }
         /* Only with enough votes behind it to be a claim. A single 10 and a 9
          * from four hundred people are not the same statement, and the panel
          * has no room to print both numbers. */
         if (result.ratings && result.votes >= 3) {
-          flags.append(tag(`★ ${result.ratings.toFixed(1)}`, ""));
+          flags.append(tag(`★ ${result.ratings.toFixed(1)}`, "",
+            `Rated ${result.ratings.toFixed(1)} out of 10 by ${result.votes} people on OpenSubtitles`));
         }
         b.append(flags);
 
@@ -4657,6 +4695,9 @@
         return item;
       }),
     );
+    const rest = shown.length - Math.min(shown.length, resultLimit);
+    el.moreResults.hidden = rest <= 0;
+    el.moreResults.textContent = `Show ${Math.min(rest, RESULT_PAGE)} more of ${shown.length}`;
     markBusy();
   }
 
@@ -4832,10 +4873,11 @@
     );
   }
 
-  function tag(text, extra) {
+  function tag(text, extra, means = "") {
     const span = document.createElement("span");
     span.className = extra ? `sso-tag ${extra}` : "sso-tag";
     span.textContent = text;
+    if (means) span.title = means;
     return span;
   }
 

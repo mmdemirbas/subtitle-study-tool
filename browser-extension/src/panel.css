@@ -2117,6 +2117,11 @@ input.sso-swatch::-webkit-color-swatch {
   cursor: pointer;
 }
 
+button.sso-more {
+  width: 100%;
+  margin-top: var(--sso-s2);
+}
+
 /* Focused as a whole when it was opened from the keyboard, and the ring is how
  * that is seen. */
 .sso-panel:focus-visible {
