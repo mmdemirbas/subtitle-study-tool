@@ -12920,6 +12920,61 @@
         }
       });
 
+      /* Study on over the first subtitle with a rare word in its strip. Answers
+       * the settings to put back. */
+      const studyWithAWord = async () => {
+        const was = { ...window.__ssoStudy.settings() };
+        await window.__ssoApi.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 1, language: "en", slot: 0 });
+        window.__ssoStudy.updateSettings({ auto: true, rarityRank: 4000, trailOff: [], showFocus: true });
+        await window.__ssoStudy.setEnabled(true);
+        await showSpeakerCue();
+        await showWordyCue();
+        await sleep(500);
+        if (!stripOf(0).querySelector(".sso-trail__word")) throw new Error("no word reached the strip");
+        return was;
+      };
+      const putStudyBack = async (was) => {
+        window.__ssoStudy.updateSettings({
+          auto: was.auto, rarityRank: was.rarityRank, showFocus: was.showFocus,
+          trailOff: was.trailOff, studySlots: was.studySlots, enabled: was.enabled,
+        });
+        await window.__ssoStudy.setEnabled(was.enabled);
+        await showSpeakerCue();
+      };
+
+      check("a focus box put away comes back from a word and from study's settings", async () => {
+        /* Its × saved showFocus false and no control anywhere set it back. */
+        let was = null;
+        try {
+          was = await studyWithAWord();
+          const box = () => focusShadow().host.getBoundingClientRect().width;
+          focusShadow().querySelector(".sso-icon--close").click();
+          await sleep(150);
+          if (box()) throw new Error("the box did not go away");
+          stripOf(0).querySelector(".sso-trail__word").click();
+          await sleep(200);
+          if (!window.__ssoStudy.settings().showFocus || !box())
+            throw new Error("clicking a word in the strip did not bring the box back");
+
+          window.__ssoStudy.updateSettings({ showFocus: false });
+          await sleep(100);
+          window.__ssoApi.openStudySettings();
+          await sleep(300);
+          const sheet = [...document.querySelectorAll("div")]
+            .find((d) => d.shadowRoot?.querySelector(".sso-focus__settings"))?.shadowRoot;
+          const toggle = [...sheet.querySelectorAll(".sso-set--check")]
+            .find((row) => /focus box/i.test(row.textContent))?.querySelector("input");
+          if (!toggle) throw new Error("study's settings have no switch for the box");
+          if (toggle.checked) throw new Error("the switch says the box is on while it is away");
+          toggle.click();
+          await sleep(200);
+          sheet.querySelector(".sso-icon--close").click();
+          if (!box()) throw new Error("the switch did not bring the box back");
+        } finally {
+          if (was) await putStudyBack(was);
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by

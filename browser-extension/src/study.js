@@ -475,7 +475,11 @@
     if (host) {
       // Study can be on with the focus box put away; the host stays in the
       // tree so that turning it back on does not have to rebuild it.
+      const wasAway = host.style.getPropertyValue("display") === "none";
       setHostVisible(host, settings.showFocus);
+      // A box that was built or resized around while hidden measured nothing,
+      // so it is brought on screen once it has a size again.
+      if (wasAway && settings.showFocus && railEl) clampIntoView();
     }
     if (railEl) {
       railEl.dataset.auto = settings.auto ? "true" : "false";
@@ -1313,6 +1317,8 @@
     node.addEventListener("pointerleave", () => releasePreview(card));
     node.addEventListener("click", (event) => {
       event.stopPropagation();
+      // A press that brings the box back never lets the word go again.
+      if (reopenFocus()) held = null;
       pinCard(card);
     });
 
@@ -1637,8 +1643,18 @@
     return word.dataset.rank === "" ? null : Number(word.dataset.rank);
   }
 
+  /* Clicking a word asks to read it, and the focus box is where it is read.
+   * The box's own × used to be a one way door: it saved showFocus false and
+   * nothing anywhere set it back. Answers whether it had been away. */
+  function reopenFocus() {
+    if (settings.showFocus) return false;
+    updateSettings({ showFocus: true });
+    return true;
+  }
+
   function pinWord(word) {
     const slot = Number(word.dataset.slot);
+    if (reopenFocus()) held = null;
     addCard(word.dataset.w, {
       pinned: true,
       rank: rankOf(word),
@@ -1947,7 +1963,8 @@
      * in the line and still arrive in the trail under it; what goes is the one
      * surface that stands on the picture. Study itself goes off from the
      * control panel, where turning it back on also lives. */
-    close.title = "Put the focus box away — the words under the subtitle stay";
+    close.title =
+      "Put the focus box away - the words under the subtitle stay, and clicking one brings it back";
     close.addEventListener("click", () => updateSettings({ showFocus: false }));
 
     /* Study's settings live here now rather than in the control panel.
@@ -2171,6 +2188,8 @@
       hover: check("Answer beside the word on hover", "hoverCard",
         "Shows what a word means next to the word itself, with or without the focus box."),
       pause: check("Pause when a word is clicked", "pauseOnPin"),
+      focus: check("Show the focus box", "showFocus",
+        "The box holding the whole entry for one word. Clicking a word brings it back too."),
       text: range("Text size", "textPx", 11, 26, 1, (v) => `${v}px`, "", ["smaller", "larger"]),
       opacity: range(
         "Focus box background", "opacity", 20, 100, 5, (v) => `${v}%`,
@@ -2263,7 +2282,8 @@
     if (!setEls) return;
     for (const [key, control] of Object.entries(setEls)) {
       const name = { auto: "auto", rank: "rarityRank", phrases: "phraseRank",
-        hover: "hoverCard", pause: "pauseOnPin", text: "textPx", opacity: "opacity" }[key];
+        hover: "hoverCard", pause: "pauseOnPin", focus: "showFocus", text: "textPx",
+        opacity: "opacity" }[key];
       const value = name === "opacity" ? Math.round(settings.opacity * 100) : settings[name];
       if (control.input.type === "checkbox") control.input.checked = Boolean(value);
       else {
