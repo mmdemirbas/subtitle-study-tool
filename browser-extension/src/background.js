@@ -385,6 +385,7 @@ async function rememberSite(sender) {
  * 2026-11-07 in headless Brave: 0.06s of CPU and a 110MB process for each
  * closed tab, for nothing. */
 const handledProgramme = new Map();
+const programmeSeen = new Map(); // tabId -> when that mark was first seen
 
 async function onProgrammeChange(sender, mark, again = "") {
   const tab = sender?.tab;
@@ -393,6 +394,11 @@ async function onProgrammeChange(sender, mark, again = "") {
    * reason for the first run's verdict has gone - a programme judged short
    * on a length that then grew. See SHORT_PROGRAMME_S. */
   if (handledProgramme.get(tab.id) === mark && !again) return { ok: false, reason: "already handled" };
+  /* When this programme was first seen. A second look at it - "grew", a
+   * length that was too short to search and is not now - used to replace a
+   * subtitle the reader had picked by hand in between. */
+  const since = again && handledProgramme.get(tab.id) === mark ? programmeSeen.get(tab.id) : Date.now();
+  programmeSeen.set(tab.id, since);
   handledProgramme.set(tab.id, mark);
 
   const site = await autoSiteState(tab.url);
@@ -426,6 +432,7 @@ async function onProgrammeChange(sender, mark, again = "") {
    * still up is the download, which is the same window the reader would spend
    * looking at an empty picture otherwise. */
   await autoAttach(tab, frameId, status, {
+    since,
     replacing: Boolean(status?.attached),
     automatic: true,
     quiet: site === "undecided",
@@ -500,6 +507,12 @@ async function noteFrameRole(sender, hasSubject) {
 async function relay(message, sender) {
   const tabId = sender?.tab?.id;
   if (tabId == null) return null;
+  /* Only the frame holding the film sends this way, so it is also the answer
+   * to which frame that is. The table is lost when the worker stops, and the
+   * video frame reports its role only when it changes, so every control in the
+   * top frame's panel then answered "Lost touch with the frame the video is
+   * in" until the page was reloaded. */
+  if (message.type === "sso:toChrome" && sender.frameId) videoFrames.set(tabId, sender.frameId);
   const to = message.type === "sso:toChrome" ? TOP_FRAME : videoFrames.get(tabId);
   // Never back to the sender: a frame that was both would talk to itself.
   if (to == null || to === sender.frameId) return null;
@@ -1421,12 +1434,19 @@ async function noVideo(tab, frameId, automatic, when) {
 const autoRuns = new Map(); // tabId -> { startedAt }
 
 async function autoAttach(tab, frameId, status, options = {}) {
-  if (autoRuns.has(tab.id) && !options.replacing) {
-    if (!options.automatic) await notify(tab.id, frameId, "Still looking - the search already started has not finished");
+  /* A press while a run works is told to wait. A new programme is not: its
+   * run is the one that matters, and the older one's subtitles are refused by
+   * the frame anyway ("another programme since"). Turned away here, the new
+   * programme had been marked as handled already, so nothing ever searched
+   * for it - a "Looking for subtitles…" and then nothing. */
+  if (autoRuns.has(tab.id) && !options.replacing && !options.automatic) {
+    await notify(tab.id, frameId, "Still looking - the search already started has not finished");
     return;
   }
-  // Wall time, because the frame compares it with its own.
-  const run = { startedAt: Date.now() };
+  /* Wall time, because the frame compares it with its own. A run made again
+   * for the same programme counts from the first one, so it gives way to
+   * whatever the reader has chosen since then. */
+  const run = { startedAt: options.since || Date.now() };
   autoRuns.set(tab.id, run);
   try {
     await runAutoAttach(tab, frameId, status, options, run);
@@ -1539,16 +1559,6 @@ async function runAutoAttach(tab, frameId, status, { replacing = false, automati
 
     const { best, second, found, secondReason } = plan;
 
-    /* The moment the last programme's subtitles stop being the best thing on
-     * screen: there is a result, and there is a film to put it on. Every way
-     * of finding nothing has already returned above without touching them.
-     *
-     * Both slots, not only the ones about to be filled - a pair replaced by a
-     * single language would otherwise leave the other slot holding the last
-     * episode. The content script stashes what it takes off for half a minute,
-     * so the panel still offers it back. */
-    if (replacing) await send(tab.id, frameId, { type: "sso:detach", automatic: run });
-
     /* The second is tried whatever the first did.
      *
      * `return` here meant one failed download cost both subtitles, and the
@@ -1569,6 +1579,23 @@ async function runAutoAttach(tab, frameId, status, { replacing = false, automati
      * and arriving later it is the reference anyway (attach in content.js). */
     const leadFile = fetchFor(tab, frameId, best, found);
     const otherFile = second ? fetchFor(tab, frameId, second, found) : null;
+
+    /* The moment the last programme's subtitles stop being the best thing on
+     * screen: one of the new files is in hand and fits this film. Finding a
+     * result was the old moment, and a download that then failed - the day's
+     * limit, the network - left the reader with no subtitles at all.
+     *
+     * Both slots, not only the ones about to be filled - a pair replaced by a
+     * single language would otherwise leave the other slot holding the last
+     * episode. */
+    if (replacing) {
+      const usable = (result, file) =>
+        file.then((subtitle) => (subtitle.error || tooLong(result, subtitle, fit.filmSeconds) ? Promise.reject(subtitle) : subtitle));
+      const files = [usable(best, leadFile), ...(second ? [usable(second, otherFile)] : [])];
+      if (await Promise.any(files).then(() => true, () => false)) {
+        await send(tab.id, frameId, { type: "sso:detach", automatic: run });
+      }
+    }
     const leadUp = leadFile.then((subtitle) => putUp(tab, frameId, best, subtitle, 0, fit));
 
     /* The second language, chosen by planAutoAttach above.
@@ -1606,6 +1633,11 @@ async function runAutoAttach(tab, frameId, status, { replacing = false, automati
 const LONGER_THAN_FILM = (filmSeconds) => filmSeconds * 1.15 + 120;
 
 const LEAD_FIRST_MS = 1500;
+
+const lastSecond = (subtitle) => Math.max(0, ...(subtitle.cues || []).map((cue) => cue.end || 0)) / 1000;
+// Only a download: the page's own file is cut to its own video.
+const tooLong = (result, subtitle, filmSeconds) =>
+  !isPageFile(result.file_id) && Number.isFinite(filmSeconds) && filmSeconds > 0 && lastSecond(subtitle) > LONGER_THAN_FILM(filmSeconds);
 
 const NOT_SEARCHED_SHORT = "not searched for - the programme is shorter than ten minutes";
 const NOT_SEARCHED_FRONT = "not searched for - a preview on the site's front page";
@@ -1676,8 +1708,8 @@ async function putUp(tab, frameId, result, subtitle, slot, { filmSeconds = null,
     );
     return false;
   }
-  const lastS = Math.max(0, ...(subtitle.cues || []).map((cue) => cue.end || 0)) / 1000;
-  if (!isPageFile(result.file_id) && Number.isFinite(filmSeconds) && filmSeconds > 0 && lastS > LONGER_THAN_FILM(filmSeconds)) {
+  if (tooLong(result, subtitle, filmSeconds)) {
+    const lastS = lastSecond(subtitle);
     trace.record("autoAttach", { frameId, rejected: "longer than the video", fileId: result.file_id, lastS: Math.round(lastS), filmSeconds: Math.round(filmSeconds) });
     await tell(frameId, `Not put up: that subtitle runs ${Math.round(lastS / 60)} minutes, and this video ${Math.round(filmSeconds / 60)}`);
     return false;

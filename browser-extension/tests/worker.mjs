@@ -2887,6 +2887,87 @@ Short stamp
     same(first) && same(second), `native ${same(first)}, loop ${same(second)}`);
 }
 
+/* --- what a download that fails and a new programme leave behind ---------- */
+{
+  const was = { tabUrl, tabStatusReply, daemonAnswers, sites: store["sso:autoSites"], files: pageFiles };
+  tabUrl = "https://example.tv/watch/77";
+  store["sso:autoSites"] = { "https://example.tv": true };
+  tabStatusReply = { ok: true, hasVideo: true, attached: true };
+  daemonAnswers = (url) => {
+    if (url.endsWith("/health")) return { default_languages: ["en"], has_api_key: true };
+    if (url.includes("/search")) {
+      return { used: { query: "Ep 9" }, resolved: { type: "movie", imdb_id: "tt1" }, auto_attach_threshold: 0.75,
+        results: [{ file_id: 91, language: "en", release: "Ep.9", movie_name: "Ep 9", match_score: 0.99, download_count: 1 }] };
+    }
+    if (url.endsWith("/fetch")) return { error: "daily download limit reached", quota_exceeded: true };
+    return null;
+  };
+  const watching = { tab: { ...TAB, url: tabUrl } };
+  sentToTab.length = 0;
+  await ask({ type: "sso:programme", mark: "2400|Ep 9" }, watching);
+  t("a download that fails leaves the last programme's subtitles on",
+    !sentToTab.some((m) => m.type === "sso:detach") && toasts().some((m) => /limit reached/.test(m)),
+    `${sentToTab.map((m) => m.type).join(",")} ${JSON.stringify(toasts())}`);
+
+  /* A programme that changes while a run is working. It was turned away as
+   * "already running" after being marked handled, so it was never searched. */
+  const searched = [];
+  let release;
+  const held = new Promise((resolve) => (release = resolve));
+  const answer = daemonAnswers;
+  const stubbed = globalThis.fetch;
+  globalThis.fetch = async (url, options) => {
+    if (String(url).includes("/search")) {
+      searched.push(String(url));
+      if (searched.length === 1) await held;
+    }
+    return stubbed(url, options);
+  };
+  daemonAnswers = answer;
+  // Nothing up yet, which is when the second one was turned away.
+  tabStatusReply = { ok: true, hasVideo: true, attached: false };
+  const first = ask({ type: "sso:programme", mark: "2400|Ep 10" }, watching);
+  await until(() => searched.length === 1);
+  const second = ask({ type: "sso:programme", mark: "2400|Ep 11" }, watching);
+  await until(() => searched.length === 2);
+  release();
+  await Promise.all([first, second]);
+  globalThis.fetch = stubbed;
+  t("a programme that changes while a run is working is searched all the same", searched.length === 2,
+    `${searched.length} searches`);
+
+  /* A second look at one programme counts from the first, so the frame refuses
+   * it any slot the reader has filled since. */
+  daemonAnswers = (url) => {
+    if (url.endsWith("/fetch")) return { cues: [{ start: 0, end: 1000, text: "hello" }] };
+    return answer(url);
+  };
+  const runs = () => sentToTab.filter((m) => m.type === "sso:attach").map((m) => m.message.payload.automatic?.startedAt);
+  sentToTab.length = 0;
+  await ask({ type: "sso:programme", mark: "300|Ep 12" }, watching);
+  const [firstRun] = runs();
+  await new Promise((r) => setTimeout(r, 20));
+  sentToTab.length = 0;
+  await ask({ type: "sso:programme", mark: "300|Ep 12", again: "grew" }, watching);
+  const [secondRun] = runs();
+  t("a second look at a programme gives way to what was chosen since the first", firstRun > 0 && secondRun === firstRun,
+    `${firstRun} then ${secondRun}`);
+
+  /* The table that routes to the film's frame is lost when the worker stops. */
+  const film = { tab: { ...TAB, id: 41 }, frameId: 3 };
+  await ask({ type: "sso:toChrome", message: { type: "sso:mirror" } }, film);
+  sentToTab.length = 0;
+  await ask({ type: "sso:toVideo", message: { type: "sso:call", name: "nudge" } }, { tab: { ...TAB, id: 41 }, frameId: 0 });
+  t("a stopped worker learns the film's frame from the next thing it says",
+    sentToTab.some((m) => m.frameId === 3 && m.message.type === "sso:call"), JSON.stringify(sentToTab.map((m) => [m.type, m.frameId])));
+
+  tabUrl = was.tabUrl;
+  tabStatusReply = was.tabStatusReply;
+  daemonAnswers = was.daemonAnswers;
+  store["sso:autoSites"] = was.sites;
+  pageFiles = was.files;
+}
+
 /* --- a daemon that is there and does not answer --------------------------------
  *
  * The probe in front of a search had no limit. From the running log on
