@@ -61,8 +61,16 @@ async function settings() {
 }
 
 export async function updateSettings(patch) {
-  const next = { ...(await settings()), ...patch };
+  const before = await settings();
+  const next = { ...before, ...patch };
   await chrome.storage.local.set({ [SETTINGS_KEY]: next });
+  /* The languages last watched in rank ahead of this list (see
+   * preferredLanguages), so a list saved here did nothing once anything had
+   * been watched: "Saved", and the next film searched in the old order. A list
+   * that changes is the newer statement. */
+  if (patch.languages && patch.languages.join(",") !== before.languages.join(",")) {
+    await chrome.storage.local.remove("sso:usedLanguages");
+  }
   // The client holds the key, so a changed key needs a new one.
   service = null;
   return next;
@@ -96,8 +104,9 @@ export async function daemonUp({ force = false } = {}) {
    * late and knew nothing about the line it came from. The settings page said
    * "the daemon is not running", which was true and sent the reader nowhere. */
   let why = "";
+  let hasKey;
   try {
-    await daemon.health();
+    hasKey = (await daemon.health())?.has_api_key;
     up = true;
   } catch (error) {
     up = false;
@@ -106,7 +115,7 @@ export async function daemonUp({ force = false } = {}) {
     // every reader who simply has not started the daemon.
     why = error instanceof DaemonDownError && error.foreign ? error.message : "";
   }
-  probe = { at: Date.now(), up, why };
+  probe = { at: Date.now(), up, why, hasKey };
   await noteDaemon(up, why);
 
   /* Coming back up is the moment to converge the two caches, and a search
@@ -140,6 +149,13 @@ async function settled() {
   pushed = null;
 }
 
+/* A daemon with no API key, beside a key saved in the settings: the extension
+ * does the finding then. It used to go to the daemon whatever it held, so the
+ * popup went on saying "no API key" over a key the reader had just saved. */
+async function keyIsOnlyHere() {
+  return probe.hasKey === false && Boolean((await settings()).apiKey);
+}
+
 /* Its first half, for a search or a fetch: what this side held and the daemon
  * did not is over there now, and what was deleted here is forgotten there. */
 async function pushedUp() {
@@ -167,7 +183,7 @@ async function pushedUp() {
 
 /** Whichever side is going to answer, plus why. */
 export async function status() {
-  if (await daemonUp()) {
+  if ((await daemonUp()) && !(await keyIsOnlyHere())) {
     try {
       const health = await daemon.health();
       return { ...health, served_by: "daemon", daemon_running: true };
@@ -176,10 +192,12 @@ export async function status() {
     }
   }
   const config = await settings();
-  const held = await cache.stats();
+  // A store that cannot be read costs the count, not the popup and the settings.
+  const held = await cache.stats().catch(() => ({ subtitles: 0 }));
   return {
     served_by: "extension",
-    daemon_running: false,
+    // Up and without a key is still running; see keyIsOnlyHere.
+    daemon_running: probe.up,
     // Empty when the port is simply free. See daemonUp.
     daemon_blocked: probe.why,
     has_api_key: Boolean(config.apiKey),
@@ -270,7 +288,7 @@ function noteTiming(op, started, parts) {
 export async function search(args) {
   const started = Date.now();
   const asked = { query: args.query || args.title || "", imdbId: args.imdb_id || null };
-  if (await daemonUp()) {
+  if ((await daemonUp()) && !(await keyIsOnlyHere())) {
     const probed = Date.now();
     await pushedUp();
     const synced = Date.now();
@@ -346,7 +364,7 @@ export async function fetchSubtitle(fileId, context = {}) {
     return { served_by: "extension", ...cuesResponse(held.bytes, held.meta, true) };
   }
 
-  if (await daemonUp()) {
+  if ((await daemonUp()) && !(await keyIsOnlyHere())) {
     const probed = Date.now();
     await pushedUp();
     const synced = Date.now();

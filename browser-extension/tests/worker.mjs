@@ -2887,7 +2887,7 @@ Short stamp
     same(first) && same(second), `native ${same(first)}, loop ${same(second)}`);
 }
 
-/* --- what a download that fails and a new programme leave behind ---------- */
+/* --- what a download that fails, a new programme and a saved list leave behind */
 {
   const was = { tabUrl, tabStatusReply, daemonAnswers, sites: store["sso:autoSites"], files: pageFiles };
   tabUrl = "https://example.tv/watch/77";
@@ -2961,6 +2961,25 @@ Short stamp
   t("a stopped worker learns the film's frame from the next thing it says",
     sentToTab.some((m) => m.frameId === 3 && m.message.type === "sso:call"), JSON.stringify(sentToTab.map((m) => [m.type, m.frameId])));
 
+  /* A list saved in the settings outranks what was watched before it. */
+  const provider = await import("../src/provider.js");
+  const heldProvider = (await chrome.storage.local.get("sso:provider"))["sso:provider"];
+  await chrome.storage.local.set({ "sso:provider": { apiKey: "", languages: ["en", "tr"] }, "sso:usedLanguages": ["en", "tr"] });
+  await provider.updateSettings({ languages: ["de", "fr"] });
+  const ranked = await provider.preferredLanguages();
+  t("a language list saved in the settings is the order searched from then on", ranked.join() === "de,fr", ranked.join());
+
+  /* A daemon with no key beside a key saved in the settings. */
+  await provider.updateSettings({ apiKey: "a-key", languages: ["en"] });
+  daemonAnswers = (url) => (url.endsWith("/health") ? { default_languages: ["en"], has_api_key: false } : null);
+  await provider.daemonUp({ force: true });
+  const answered = await provider.status();
+  t("a key saved in the settings is used when the daemon has none",
+    answered.served_by === "extension" && answered.has_api_key === true && answered.daemon_running === true,
+    JSON.stringify(answered));
+
+  await chrome.storage.local.set({ "sso:provider": heldProvider });
+  await chrome.storage.local.remove("sso:usedLanguages");
   tabUrl = was.tabUrl;
   tabStatusReply = was.tabStatusReply;
   daemonAnswers = was.daemonAnswers;
