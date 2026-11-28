@@ -84,6 +84,11 @@
    * programme - must not land. The answer comes from the worker, so there is
    * always a moment between asking and writing. */
   let fillToken = 0;
+  /* Whether a search for this programme has been answered. Opening the screen
+   * runs one by itself until it has, and never again after; see
+   * searchOnOpening. */
+  let searchedHere = false;
+  let searching = 0;
 
   /* Which of the two subtitles the next attach lands on. Not stored: it is a
    * property of the search you are doing right now, and a remembered value
@@ -3456,6 +3461,7 @@
     goTo("find");
     el.query.focus();
     el.query.select();
+    api.detached(searchOnOpening(), "The search");
     // The languages, the model and the daemon's jobs, asked once per opening.
     api.detached(primeMake(), "The translation offer");
   }
@@ -4323,9 +4329,29 @@
     );
   }
 
+  /* Run the search the screen was opened for.
+   *
+   * The box arrived filled with the page's title and nothing under it, so the
+   * reader's next move was always the same press. Searching is free - only a
+   * download is metered - so it is made for them, once: not after a search has
+   * been answered for this programme, and never with words a person typed. A
+   * search that failed is tried again on the next opening, because a daemon
+   * that was started or a key that was added in between is why they came back. */
+  async function searchOnOpening() {
+    if (searchedHere || searching) return;
+    if (el.query.value && !queryFromPage) return;
+    const mine = ++fillToken;
+    const title = await bestPageTitle();
+    if (mine !== fillToken || !title || searchedHere || searching || atScreen !== "find") return;
+    el.query.value = title;
+    queryFromPage = true;
+    await runSearch(title);
+  }
+
   /* A different film is playing, so nothing on the Find screen is about it. */
   function forgetSearch(mark, { refill = false } = {}) {
     searchedFor = mark;
+    searchedHere = false;
     lastResults = [];
     lastResolved = null;
     lastMissing = [];
@@ -4347,6 +4373,15 @@
   }
 
   async function runSearch(query) {
+    searching += 1;
+    try {
+      await searchAndShow(query);
+    } finally {
+      searching -= 1;
+    }
+  }
+
+  async function searchAndShow(query) {
     el.results.replaceChildren();
     el.resultsHead.hidden = true;
     el.tryBest.hidden = true;
@@ -4392,6 +4427,7 @@
     }
     if (!query && response.used?.query) el.query.value = response.used.query;
 
+    searchedHere = true;
     lastResults = response.results || [];
     lastResolved = response.resolved || null;
     lastMissing = Array.isArray(response.missing_languages) ? response.missing_languages : [];

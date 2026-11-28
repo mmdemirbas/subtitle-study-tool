@@ -12848,6 +12848,78 @@
         }
       });
 
+      /* A programme nothing has been searched for yet, the way a new episode
+       * arrives: a new title and a new length with no page load. Answers what
+       * to call to put the page back. */
+      const newProgramme = async (title, seconds) => {
+        const wasTitle = document.title;
+        const wasDuration = Object.getOwnPropertyDescriptor(video, "duration");
+        video.dispatchEvent(new Event("loadstart"));
+        document.title = title;
+        Object.defineProperty(video, "duration", { get: () => seconds, configurable: true });
+        await sleep(2600);
+        return async () => {
+          document.title = wasTitle;
+          Object.defineProperty(video, "duration", wasDuration);
+          await sleep(1800);
+          window.__sent.length = 0;
+        };
+      };
+      const findScreen = () => [...panelShadow().querySelectorAll(".sso-screen")]
+        .find((node) => node.querySelector(".sso-find__for"));
+      const findBox = () => findScreen().querySelector('input[type="text"]');
+      const someResults = (count) => Array.from({ length: count }, (_, i) => ({
+        file_id: 9000 + i, language: "en", movie_name: "Opened", release: `Opened.${i}.1080p.WEB`,
+        year: 2026, download_count: 100 - i, match_score: 1, identified: true,
+      }));
+
+      check("opening Find searches for the page's title once, and never over typed words", async () => {
+        /* The box came up holding the page's title with an empty screen under
+         * it, so every visit started with the same press. */
+        await window.__ssoPanel.show();
+        await sleep(150);
+        const asked = [];
+        let onNow = "Harness - opening S01E01";
+        window.__stubDaemon = {
+          pageContext: () => ({ title: onNow }),
+          search: (args) => {
+            asked.push(args.query);
+            return { results: someResults(2), used: { query: args.query }, auto_attach_threshold: 0.75 };
+          },
+        };
+        let restore = null;
+        try {
+          restore = await newProgramme(onNow, 3300);
+          window.__ssoPanel.openFind(0);
+          await sleep(400);
+          if (asked.length !== 1 || asked[0] !== onNow)
+            throw new Error(`opening the screen searched for ${JSON.stringify(asked)}`);
+          if (!findScreen().querySelector(".sso-result")) throw new Error("no results on the screen");
+
+          panelShadow().querySelector(".sso-panel__back").click();
+          window.__ssoPanel.openFind(0);
+          await sleep(300);
+          if (asked.length !== 1) throw new Error(`reopening searched again, ${asked.length} in all`);
+
+          panelShadow().querySelector(".sso-panel__back").click();
+          onNow = "Harness - opening S01E02";
+          await restore();
+          restore = await newProgramme(onNow, 2500);
+          const box = findBox();
+          box.value = "words of my own";
+          box.dispatchEvent(new Event("input", { bubbles: true }));
+          window.__ssoPanel.openFind(0);
+          await sleep(400);
+          if (asked.length !== 1) throw new Error(`it searched over typed words: ${JSON.stringify(asked)}`);
+          if (box.value !== "words of my own") throw new Error(`the box was overwritten with "${box.value}"`);
+          box.value = "";
+        } finally {
+          window.__stubDaemon = null;
+          panelShadow().querySelector(".sso-panel__back").click();
+          if (restore) await restore();
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by
