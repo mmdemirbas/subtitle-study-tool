@@ -3144,7 +3144,9 @@
    * that stays the same after a press reads as a button that did nothing. */
   async function checkDaemon() {
     const now = await api.daemon("daemonCheck", {});
-    const said = now?.transportError || (now?.up ? "The daemon is back" : "Still nothing answering on 127.0.0.1:8794");
+    const said = now?.transportError
+      ? failureOf(now, "The check failed.").text
+      : now?.up ? "The daemon is back" : "Still nothing answering on 127.0.0.1:8794";
     if (!sayInPanel(null, said, { warn: !now?.up })) api.showToast(said);
   }
 
@@ -3857,13 +3859,53 @@
     el.searchDo.hidden = !findAction;
   }
 
+  /* What went wrong with a search or a download, in the reader's words, and the
+   * one thing there is to press about it.
+   *
+   * The line used to carry whatever arrived: "Is run.sh running?", which is a
+   * question for whoever wrote the daemon; Chrome's "Extension context
+   * invalidated", which is a page holding a copy of the extension that an update
+   * replaced; and "no OpenSubtitles API key" with nothing to press. */
+  const ORPHANED = /context invalidated|receiving end does not exist|message port closed/i;
+  const RELOAD = "The extension was reloaded or updated - reload this page to go on.";
+
+  function failureOf(response, fallback) {
+    if (response?.quota_exceeded) {
+      return {
+        text: "Today's downloads are used up. Results marked \"on disk\" are still free, "
+          + "and new downloads work again within a day.",
+      };
+    }
+    const said = String(response?.transportError || response?.error || "");
+    if (ORPHANED.test(said)) return { text: RELOAD };
+    if (/api key/i.test(said)) {
+      const text = /rejected/i.test(said)
+        ? "OpenSubtitles did not accept the API key. Check it in settings."
+        : /configured/i.test(said)
+          ? "The daemon has no OpenSubtitles API key. Put one in subtitle-daemon/config.local.json."
+          : "Searching needs your own OpenSubtitles API key, which is free. Add it in settings.";
+      return {
+        text,
+        action: { label: "Open settings", onClick: () => api.toWorker({ type: "sso:openOptions" }) },
+      };
+    }
+    if (!response) return { text: "No answer from the extension - reload this page and try again." };
+    if (response.transportError) return { text: `${fallback} Try again, or reload this page.` };
+    return { text: response.error || fallback };
+  }
+
+  function sayFailure(response, fallback) {
+    const { text, action } = failureOf(response, fallback);
+    sayFind(text, { warn: true, action });
+  }
+
   /* Move the target. The chips say where it is now; the line under the box
    * is only rewritten when it was offering the move, since that offer named
    * the target that was. */
   function setTarget(slot) {
     if (slot === targetSlot) return;
     targetSlot = slot;
-    if (findAction) sayFind(`The next pick becomes subtitle ${slot + 1}.`);
+    if (findAction?.moves) sayFind(`The next pick becomes subtitle ${slot + 1}.`);
     refresh(api.status());
   }
 
@@ -3874,7 +3916,11 @@
   function addAnotherAction(slot) {
     const other = slot === 0 ? 1 : 0;
     if (other >= api.trackCount || api.status().tracks[other]?.attached) return null;
-    return { label: `Add another as subtitle ${other + 1}`, onClick: () => setTarget(other) };
+    return {
+      label: `Add another as subtitle ${other + 1}`,
+      onClick: () => setTarget(other),
+      moves: true,
+    };
   }
 
   let languageChoice = "";
@@ -4417,12 +4463,8 @@
       season: context.season ?? undefined,
       episode: context.episode ?? undefined,
     });
-    if (!response || response.transportError) {
-      sayFind(response?.transportError || "Cannot reach the daemon. Is run.sh running?", { warn: true });
-      return;
-    }
-    if (response.error) {
-      sayFind(response.error, { warn: true });
+    if (!response || response.transportError || response.error) {
+      sayFailure(response, "The search failed.");
       return;
     }
     if (!query && response.used?.query) el.query.value = response.used.query;
@@ -4646,7 +4688,7 @@
           context: fetchContext(result),
         });
         if (!response || response.error || response.transportError || !response.cues?.length) {
-          failed.push(response?.quota_exceeded ? "the daily download limit" : "a failed download");
+          failed.push(response);
           // A quota wall will not heal on the next one, so stop asking.
           if (response?.quota_exceeded) break;
           continue;
@@ -4667,7 +4709,7 @@
       renderResults(lastResults, lastThreshold);
     }
     if (!tried.length) {
-      sayFind(failed.length ? `Could not try any of them: ${failed[0]}.` : "Could not download any of them.", { warn: true });
+      sayFailure(failed[0], "None of them could be downloaded.");
       return;
     }
 
@@ -4774,12 +4816,7 @@
       ? { cues }
       : await api.daemon("fetch", { fileId: result.file_id, context: fetchContext(result) });
     if (!response || response.error || response.transportError) {
-      sayFind(
-        response?.quota_exceeded
-          ? "Daily download limit reached. Cached subtitles still work."
-          : response?.error || response?.transportError || "Download failed.",
-        { warn: true },
-      );
+      sayFailure(response, "The download failed.");
       return null;
     }
 
@@ -5150,7 +5187,7 @@
       if (!report || report.error || report.transportError) {
         el.diagnoseNote.className = "sso-note sso-note--warn";
         el.diagnoseNote.textContent =
-          report?.error || report?.transportError || "The capture failed.";
+          failureOf(report, "The capture failed.").text;
         return;
       }
       el.diagnoseNote.textContent = `Captured ${report.frames?.length ?? 0} frame(s). Opening…`;

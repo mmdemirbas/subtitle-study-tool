@@ -2465,6 +2465,13 @@
     return card;
   }
 
+  /* Chrome's sentence for a page holding a copy of the extension that an update
+   * replaced is written for whoever wrote the extension. */
+  const plainWhy = (why) =>
+    /context invalidated|receiving end does not exist|message port closed/i.test(String(why))
+      ? "the extension was updated, reload this page"
+      : String(why);
+
   /* One place both the rail and the hover popup ask through, and one place the
    * target language is decided: the other subtitle's, because that is the
    * language the reader has already chosen to read this film in. */
@@ -2498,7 +2505,7 @@
         if (response.transportError) {
           return {
             definitions: [],
-            unavailable: `Lookup failed - ${response.transportError}`,
+            unavailable: `Lookup failed - ${plainWhy(response.transportError)}`,
             failed: true,
           };
         }
@@ -2864,7 +2871,7 @@
     const failed = !response || response.transportError || response.error;
     if (failed || (!response.added && !response.entry)) {
       const why = response?.transportError || response?.error || response?.reason || "no answer";
-      api.showToast(`Could not save "${card.term}" - ${why}`);
+      api.showToast(`Could not save "${card.term}" - ${plainWhy(why)}`);
       return false;
     }
 

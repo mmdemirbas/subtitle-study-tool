@@ -13001,6 +13001,55 @@
         }
       });
 
+      check("a search that fails says what to do, with a way to the settings", async () => {
+        /* "no OpenSubtitles API key" with nothing to press, "Is run.sh
+         * running?" and Chrome's "Extension context invalidated" all reached
+         * the line under the search box. */
+        await window.__ssoPanel.show();
+        const send = window.chrome.runtime.sendMessage;
+        const opened = [];
+        window.chrome.runtime.sendMessage = async (msg) => {
+          if (msg?.type === "sso:openOptions") opened.push(msg);
+          return send(msg);
+        };
+        let answer = null;
+        window.__stubDaemon = { search: () => answer, pageContext: () => ({}) };
+        try {
+          window.__ssoPanel.openFind(0);
+          await sleep(150);
+          const line = () => findScreen().querySelector(".sso-find__note");
+          const ask = async (response) => {
+            answer = response;
+            findBox().value = "anything";
+            [...findScreen().querySelectorAll("button")].find((b) => b.textContent === "Search").click();
+            await sleep(200);
+            return line().textContent;
+          };
+
+          let said = await ask({ error: "no OpenSubtitles API key set. Open the extension options and add one." });
+          const action = line().querySelector(".sso-find__do");
+          if (action.hidden || action.textContent !== "Open settings")
+            throw new Error(`nothing to press under "${said}"`);
+          action.click();
+          await sleep(80);
+          if (opened.length !== 1) throw new Error("the press did not ask for the settings page");
+
+          said = await ask({ transportError: "Extension context invalidated." });
+          if (!/reload this page/i.test(said) || /invalidated/i.test(said))
+            throw new Error(`an orphaned page is told "${said}"`);
+          said = await ask(null);
+          if (/run\.sh|daemon/i.test(said)) throw new Error(`no answer is told as "${said}"`);
+          said = await ask({ error: "daily download limit reached", quota_exceeded: true });
+          if (!/on disk/i.test(said) || !/within a day/i.test(said))
+            throw new Error(`the limit is told as "${said}"`);
+        } finally {
+          window.chrome.runtime.sendMessage = send;
+          window.__stubDaemon = null;
+          findBox().value = "";
+          panelShadow().querySelector(".sso-panel__back").click();
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by
