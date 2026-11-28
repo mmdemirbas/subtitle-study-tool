@@ -13152,6 +13152,53 @@
         }
       });
 
+      check("glyph buttons have names, Escape closes, and a keyboard opening takes focus", async () => {
+        let was = null;
+        const escape = (node) => node.dispatchEvent(new KeyboardEvent("keydown",
+          { key: "Escape", code: "Escape", bubbles: true, composed: true, cancelable: true }));
+        const gone = () => panelShadow().host.hidden;
+        try {
+          was = await studyWithAWord();
+          await window.__ssoPanel.show();
+          await sleep(150);
+          const nameless = [panelShadow(), focusShadow()]
+            .flatMap((root) => [...root.querySelectorAll("button")])
+            .filter((b) => b.textContent.trim() && !/[\p{L}\p{N}]/u.test(b.textContent))
+            .filter((b) => !b.getAttribute("aria-label"))
+            .map((b) => `${b.textContent.trim()} ${b.className}`);
+          if (nameless.length) throw new Error(`announced by glyph: ${nameless.join(", ")}`);
+
+          const gear = panelShadow().querySelector(".sso-icon--gear");
+          gear.focus();
+          escape(gear);
+          await sleep(80);
+          if (!gone()) throw new Error("Escape left the panel open");
+
+          document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", code: "KeyP", bubbles: true }));
+          await window.__ssoPanel.toggle();
+          await sleep(80);
+          const held = panelShadow().activeElement;
+          if (!held?.classList.contains("sso-panel")) throw new Error("opened by key, focus stayed outside");
+          escape(held);
+          await sleep(80);
+          if (!gone()) throw new Error("Escape left the keyboard-opened panel open");
+
+          document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+          await window.__ssoPanel.toggle();
+          await sleep(80);
+          if (panelShadow().activeElement) throw new Error("opened with the mouse, it took the focus");
+
+          const study = focusShadow().querySelector(".sso-icon--gear");
+          study.focus();
+          escape(study);
+          await sleep(150);
+          if (window.__ssoStudy.settings().showFocus) throw new Error("Escape left the focus box up");
+        } finally {
+          await window.__ssoPanel.show();
+          if (was) await putStudyBack(was);
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by

@@ -1987,7 +1987,16 @@
      * control panel, where turning it back on also lives. */
     close.title =
       "Put the focus box away - the words under the subtitle stay, and clicking one brings it back";
+    close.setAttribute("aria-label", "Put the focus box away");
     close.addEventListener("click", () => updateSettings({ showFocus: false }));
+    // Escape does the same from inside the box, as it closes the windows.
+    railEl.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      event.stopPropagation();
+      event.composedPath()[0]?.blur?.();
+      updateSettings({ showFocus: false });
+    });
 
     /* Study's settings live here now rather than in the control panel.
      *
@@ -2004,6 +2013,7 @@
     gearEl.type = "button";
     gearEl.textContent = "⚙";
     gearEl.title = "How study works";
+    gearEl.setAttribute("aria-label", "Study settings");
     gearEl.setAttribute("aria-pressed", "false");
     gearEl.addEventListener("click", () => api.detached(openRailSettings(), "Study settings"));
 

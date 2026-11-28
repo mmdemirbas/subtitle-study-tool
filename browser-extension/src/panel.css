@@ -2117,6 +2117,13 @@ input.sso-swatch::-webkit-color-swatch {
   cursor: pointer;
 }
 
+/* Focused as a whole when it was opened from the keyboard, and the ring is how
+ * that is seen. */
+.sso-panel:focus-visible {
+  outline: 2px solid var(--sso-accent);
+  outline-offset: -2px;
+}
+
 /* While one is downloading the rest wait, and look it; the one asked for
  * stays lit so the press is seen to have landed. */
 button.sso-result:disabled {

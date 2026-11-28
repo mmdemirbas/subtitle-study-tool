@@ -229,6 +229,8 @@
     el.back.type = "button";
     el.back.textContent = "‹";
     el.back.title = "Back";
+    // A glyph is what a screen reader says unless the button is given a name.
+    el.back.setAttribute("aria-label", "Back");
     el.back.hidden = true;
     el.back.addEventListener("click", goRoot);
 
@@ -250,6 +252,7 @@
     el.gear.type = "button";
     el.gear.textContent = "⚙";
     el.gear.title = "Settings";
+    el.gear.setAttribute("aria-label", "Settings");
     el.gear.setAttribute("aria-pressed", "false");
     el.gear.addEventListener("click", () => api.detached(openSettings(), "Settings"));
 
@@ -266,7 +269,22 @@
     close.type = "button";
     close.textContent = "×";
     close.title = "Close";
+    close.setAttribute("aria-label", "Close the panel");
     close.addEventListener("click", hide);
+
+    /* Escape closes the panel from anywhere inside it, as it does the settings
+     * window. On the way down, because several fields stop their own keys from
+     * travelling. A search box with words in it is cleared first, and a list
+     * that is open takes the key for itself. */
+    panel.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape" || event.isComposing) return;
+      const from = event.composedPath()[0];
+      if (from === el.earSearch && el.earSearch.value) return;
+      if (from?.tagName === "SELECT") return;
+      event.preventDefault();
+      event.stopPropagation();
+      hide();
+    }, true);
 
     el.preview = buildPreview();
     /* The preview goes LAST, after the three buttons, and the order is
@@ -691,6 +709,7 @@
     if (el.fold) {
       el.fold.textContent = folded ? "▸" : "▾";
       el.fold.title = folded ? "Open the panel" : "Fold to the title bar";
+      el.fold.setAttribute("aria-label", el.fold.title);
     }
     /* Folding goes back to the root. Otherwise the bar reads "SETTINGS ‹" with
      * nothing under it, and the only way out is to unfold first - so folded is
@@ -2685,6 +2704,7 @@
     offsetReset.type = "button";
     offsetReset.textContent = "⌫";
     offsetReset.title = "Back to the file's own timing";
+    offsetReset.setAttribute("aria-label", offsetReset.title);
     offsetReset.addEventListener("click", () => {
       api.setRate(1, { slot, quiet: true, how: "reset" });
       // Acts too. A subtitle cut into acts is not back to its own timing.
@@ -5857,6 +5877,7 @@
     // window floating over a film with nothing to close it from.
     settingsWindow?.hide();
     styleWindow?.hide();
+    giveFocusBack();
     if (host) setHostVisible(host, false);
     if (unsubscribe) {
       unsubscribe();
@@ -5864,7 +5885,53 @@
     }
   }
 
-  const toggle = () => (isPanelVisible() ? hide() : show());
+  /* A panel opened from the keyboard takes the focus, or the next Tab is still
+   * walking the page behind it and Escape does nothing. Opened with the mouse
+   * it leaves the focus alone: the player's space bar keeps working.
+   *
+   * Which it was is read off the last thing this document heard. A toolbar
+   * command reaches here as a message, with the modifiers of its chord as the
+   * only keys the page saw. */
+  const KEYBOARD_RECENT_MS = 2000;
+  let lastKeyAt = -Infinity;
+  let lastPointerAt = -Infinity;
+  const noteKey = (event) => {
+    if (event.key !== "Escape") lastKeyAt = performance.now();
+  };
+  const notePointer = () => {
+    lastPointerAt = performance.now();
+  };
+  document.addEventListener("keydown", noteKey, true);
+  document.addEventListener("pointerdown", notePointer, true);
+  const byKeyboard = () =>
+    lastKeyAt > lastPointerAt && performance.now() - lastKeyAt < KEYBOARD_RECENT_MS;
+
+  let focusCameFrom = null;
+
+  /* The window itself rather than a button in it: a space bar meant for the
+   * film must not press anything, and Tab from here reaches the first control. */
+  function takeFocus() {
+    if (!isPanelVisible() || !el.panel) return;
+    focusCameFrom = document.activeElement;
+    el.panel.tabIndex = -1;
+    el.panel.focus({ preventScroll: true });
+  }
+
+  function giveFocusBack() {
+    const held = shadow?.activeElement;
+    const to = focusCameFrom;
+    focusCameFrom = null;
+    if (!held) return;
+    held.blur();
+    if (to?.isConnected && to !== document.body) to.focus({ preventScroll: true });
+  }
+
+  async function toggle() {
+    if (isPanelVisible()) return hide();
+    const keyboard = byKeyboard();
+    await show();
+    if (keyboard) takeFocus();
+  }
 
   /* Where the panel was last put, so a reparent that moves nothing costs
    * nothing.
@@ -5943,6 +6010,8 @@
     styleWindow?.destroy();
     styleWindow = null;
     window.removeEventListener("resize", clampIntoView);
+    document.removeEventListener("keydown", noteKey, true);
+    document.removeEventListener("pointerdown", notePointer, true);
     chrome.storage.onChanged.removeListener(onStorageChanged);
     unsubscribe?.();
     unsubscribe = null;
