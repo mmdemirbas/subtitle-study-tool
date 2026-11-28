@@ -7191,6 +7191,7 @@
       return { error: why };
     }
     translating = {
+      startedAt: Date.now(),
       job: started.job,
       slot: into,
       sourceSlot,
@@ -7238,6 +7239,7 @@
       if (bumped && !bumped.transportError && !bumped.error) status = bumped;
     }
     translating = {
+      startedAt: Date.now(),
       job,
       slot: slot ?? slotForTranslation(-1),
       sourceSlot: null,
@@ -7319,6 +7321,7 @@
       if (translating !== mine) return;
       if (Array.isArray(full?.cues) && full.cues.length) {
         await putTranslated(mine, full.cues, full.pending_indexes);
+        if (translating !== mine) return;
         mine.shown = status.done;
       }
     }
@@ -7462,13 +7465,36 @@
     return { cues: kept, spans: { starts, ends } };
   }
 
+  /* Stop putting it up. The daemon goes on making it, and the Find screen
+   * offers it again. */
+  function dropFollow(mine, why) {
+    if (translating !== mine) return;
+    clearTimeout(translateTimer);
+    translateTimer = null;
+    translating = null;
+    trace("translate", { job: mine.job, unfollowed: why, done: mine.done, total: mine.total });
+    notify();
+  }
+
   async function putTranslated(mine, allCues, pendingIndexes) {
+    /* Where the file is now, because the two boxes can be swapped. It used to
+     * be put back into the slot it began in whatever was there: over the other
+     * language after a swap, over the next episode's subtitle, or straight
+     * back after the reader had taken it off. */
+    const at = state.tracks.findIndex((one) => one.cues.length > 0 && one.fileId === mine.fileId);
+    if (programme.changedAt > mine.startedAt) return dropFollow(mine, "another programme");
+    if (at < 0 && mine.up) return dropFollow(mine, "taken off");
+    if (at >= 0) mine.slot = at;
     const track = state.tracks[mine.slot];
     const { cues, spans } = withoutPending(allCues, pendingIndexes);
-    if (track.fileId !== mine.fileId || track.cues.length === 0) {
+    if (at < 0) {
       // Nothing made yet: nothing to put on screen. The next poll will.
       if (!cues.length) return;
-      await attach({ cues, label: translationLabel(mine), fileId: mine.fileId, language: mine.target, slot: mine.slot });
+      /* As a run, not as a choice: the frame refuses it for a slot the reader
+       * has filled since it began, and it is not remembered as their pick. */
+      const put = await attach({ cues, label: translationLabel(mine), fileId: mine.fileId, language: mine.target, slot: mine.slot, automatic: { startedAt: mine.startedAt } });
+      if (put?.ok === false) return dropFollow(mine, put.refused || "refused");
+      mine.up = true;
       /* After the attach, which clears it, and told again: the attach's own
        * notify went out with the strip's spans already cached without the
        * pending lines, and the map would draw the frontier a poll late. */
@@ -7483,6 +7509,7 @@
       }
       return;
     }
+    mine.up = true;
     /* In place: the same file, more of it translated. See attach for what a
      * fresh attach would reset, none of which has changed. */
     track.cues = cues;

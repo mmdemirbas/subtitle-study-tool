@@ -13354,6 +13354,33 @@
       });
       window.addEventListener("unhandledrejection", (e) => loose.push(String(e.reason?.message ?? e.reason)));
 
+      check("a subtitle being made is not put back once the reader takes it off", async () => {
+        /* The follower used to attach its file into the slot it began in
+         * whatever had happened there since - taken off, swapped, or the next
+         * episode. */
+        await pageCarriesNothing();
+        const job = makeJob(40);
+        window.__stubDaemon = job.ops;
+        const tr = () => window.__ssoApi.status().tracks[1];
+        try {
+          await window.__ssoApi.attach({ cues: cuesEvery(1000, 0, 8), label: "EN \u00b7 Mercy", fileId: 1, language: "en", slot: 0 });
+          await window.__ssoApi.followTranslation({ job: "13-abc-tr", target: "tr", slot: 1 });
+          for (let i = 0; i < 160 && tr().fileId !== GENERATED; i++) await sleep(25);
+          if (tr().fileId !== GENERATED) throw new Error(`never attached: ${tr().fileId}`);
+          window.__ssoApi.detach(1);
+          const polls = job.state.polls;
+          for (let i = 0; i < 240 && job.state.polls < polls + 1; i++) await sleep(25);
+          await sleep(400);
+          if (tr().attached) throw new Error("it came back");
+          if (window.__ssoApi.status().translation) throw new Error("still following");
+        } finally {
+          window.__stubDaemon = null;
+          await window.__ssoApi.cancelTranslation();
+          window.__ssoApi.detach();
+          await window.__ssoApi.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 1, language: "en", slot: 0 });
+        }
+      });
+
       /* Which case is running, readable from outside.
        *
        * A row is appended only when a case FINISHES, so a run that stops part
