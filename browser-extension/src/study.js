@@ -2084,10 +2084,15 @@
       markGear();
       return;
     }
+    /* Loaded here, not taken from the focus box having been built: the panel's
+     * "How study works" reaches this on a page where study has never been
+     * switched on. Before the test below, so that a second press arriving
+     * while they are fetched does not build a second window. */
+    const styles = await loadStyles();
     if (!settingsWindow) {
       settingsWindow = api.makeWindow({
         title: "How study works",
-        sheets,
+        sheets: styles,
         storeKey: "sso:studySettingsWindow",
         width: 340,
         height: 300,

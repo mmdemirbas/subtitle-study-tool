@@ -12927,10 +12927,15 @@
         await window.__ssoApi.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 1, language: "en", slot: 0 });
         window.__ssoStudy.updateSettings({ auto: true, rarityRank: 4000, trailOff: [], showFocus: true });
         await window.__ssoStudy.setEnabled(true);
-        await showSpeakerCue();
-        await showWordyCue();
-        await sleep(500);
-        if (!stripOf(0).querySelector(".sso-trail__word")) throw new Error("no word reached the strip");
+        /* Polled with a deadline: switching study on can return while another
+         * caller is still building it, and ranking a line is a round trip. */
+        const until = performance.now() + 6000;
+        while (!stripOf(0).querySelector(".sso-trail__word")) {
+          if (performance.now() > until) throw new Error("no word reached the strip");
+          await showSpeakerCue();
+          await showWordyCue();
+          await sleep(400);
+        }
         return was;
       };
       const putStudyBack = async (was) => {
@@ -13298,6 +13303,29 @@
           window.__ssoApi.updateSettings({ keysEnabled: was });
           await sleep(100);
         }
+      });
+
+      check("study's settings open on a page where study was never switched on", async () => {
+        /* The stylesheets were loaded by building the focus box, so the panel's
+         * "How study works" threw before that and opened nothing. A fresh copy
+         * of study.js is the only way to be such a page, so this runs last. */
+        await window.__ssoStudy.setEnabled(false);
+        window.__ssoStudyTeardown();
+        await new Promise((ok, no) => {
+          const s = document.createElement("script");
+          s.src = "../src/study.js?v=fresh";
+          s.onload = ok;
+          s.onerror = no;
+          document.body.append(s);
+        });
+        await sleep(200);
+        window.__ssoApi.openStudySettings();
+        await sleep(600);
+        const sheet = [...document.querySelectorAll("div")]
+          .find((d) => d.style.display !== "none" && d.shadowRoot?.querySelector(".sso-focus__settings"))
+          ?.shadowRoot;
+        if (!sheet) throw new Error("no settings window opened");
+        sheet.querySelector(".sso-icon--close").click();
       });
 
       // --- run ------------------------------------------------------------
