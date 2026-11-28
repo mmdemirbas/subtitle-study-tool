@@ -1171,10 +1171,12 @@ Each of these was a reported bug. Undoing one brings the bug back.
   the 340px the panel opens at they take 185px of a 316px row and leave the map
   82 pixels. The map is the instrument, so the reading went up a line instead
   and the map keeps 181px. Anything added to either row is measured against
-  that. The head wraps below 340px, and the name is `flex: 1 1 0` because a
-  wrapping flex line breaks on items at their **unshrunk** size - with `auto` a
-  372px release name pushed everything else onto a second line at every width
-  under 600.
+  that. Below a 520px body the head is two lines of its own - the name, then the
+  reading and the verbs - because sharing one left "Night...." of a release name
+  at 340px; the learn chip becomes a dot below 300px. The name is `flex: 1 1 0`
+  because a wrapping flex line breaks on items at their **unshrunk** size - with
+  `auto` a 372px release name pushed everything else onto a second line at every
+  width under 600.
 - **Again and Next are on the quick row, once, not on each card.** They move the
   picture by a line boundary and there is one picture; drawn per card they were
   the same control twice and made the reader choose a card before pressing
