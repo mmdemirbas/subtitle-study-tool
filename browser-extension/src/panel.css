@@ -2122,6 +2122,19 @@ button.sso-more {
   margin-top: var(--sso-s2);
 }
 
+/* The number ends where its unit begins. The native stepper reserved room
+ * between them whether or not it was showing, so it goes: the arrow keys still
+ * step, and the map is where a timing is dragged. */
+.sso-panel input.sso-sync__field {
+  text-align: right;
+  appearance: textfield;
+}
+
+.sso-panel input.sso-sync__field::-webkit-inner-spin-button {
+  appearance: none;
+  margin: 0;
+}
+
 .sso-sync__unit {
   flex: none;
   margin-left: calc(2px - var(--sso-s2));
