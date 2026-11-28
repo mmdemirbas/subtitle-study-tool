@@ -13108,6 +13108,50 @@
         }
       });
 
+      check("a key that is already in use moves to its new job, and says so", async () => {
+        /* Both bindings kept the key and only the first that matched ever
+         * fired, so the one just set did nothing. */
+        const keys = () => window.__ssoApi.status().settings.keys;
+        const press = async (button, letter) => {
+          button.click();
+          await sleep(60);
+          document.dispatchEvent(new KeyboardEvent("keydown",
+            { key: letter, code: `Key${letter.toUpperCase()}`, bubbles: true }));
+          await sleep(120);
+        };
+        await window.__ssoPanel.show();
+        window.__ssoApi.resetKeys();
+        try {
+          const sheet = await openSettings();
+          const first = sheet.querySelector(".sso-key");
+          await press(first, "h");
+          if (keys().earlier !== "h" || keys().later !== "")
+            throw new Error(`earlier "${keys().earlier}", later "${keys().later}"`);
+          const said = () => sheet.querySelector(".sso-keys__taken")?.textContent || "";
+          if (!said().includes("Subtitles later")) throw new Error(`it says "${said()}"`);
+          await press(first, "s");
+          if (keys().toggleStudy !== "") throw new Error("study's key is still on the same letter");
+          if (!said().includes("Study mode")) throw new Error(`it says "${said()}"`);
+          sheet.querySelector(".sso-icon--close").click();
+
+          await window.__ssoStudy.setEnabled(true);
+          window.__ssoApi.openStudySettings();
+          await sleep(300);
+          const study = [...document.querySelectorAll("div")]
+            .find((d) => d.shadowRoot?.querySelector(".sso-focus__settings"))?.shadowRoot;
+          await press(study.querySelectorAll(".sso-set__keycell button.sso-set__key")[0], "p");
+          if (keys().toggleStudy !== "p" || keys().togglePanel !== "")
+            throw new Error(`study "${keys().toggleStudy}", panel "${keys().togglePanel}"`);
+          const told = study.querySelector(".sso-set__taken").textContent;
+          if (!told.includes("This panel")) throw new Error(`study's window says "${told}"`);
+          study.querySelector(".sso-icon--close").click();
+        } finally {
+          window.__ssoApi.resetKeys();
+          await window.__ssoStudy.setEnabled(false);
+          await sleep(100);
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by

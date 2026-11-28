@@ -2098,6 +2098,34 @@
     refreshRailSettings();
   }
 
+  /* Every binding there is, the panel's included: a key taken here may be one of
+   * those, and the first that matches a press is the only one that fires. */
+  const KEY_LABELS = {
+    earlier: "Subtitles earlier",
+    later: "Subtitles later",
+    reset: "Reset timing",
+    prevLine: "Line again",
+    nextLine: "Next line",
+    toggleOverlay: "Hide / show",
+    togglePanel: "This panel",
+    toggleStudy: "Study mode",
+    saveWord: "Save the top word",
+  };
+
+  // The newest choice wins; answers with what to say about the ones it unset.
+  function bindKey(name, key) {
+    const bound = api.status().settings.keys;
+    const others = Object.keys(bound).filter(
+      (other) => other !== name && String(bound[other]).toLowerCase() === key.toLowerCase(),
+    );
+    api.updateSettings({
+      keys: { ...Object.fromEntries(others.map((other) => [other, ""])), [name]: key },
+    });
+    if (!others.length) return "";
+    const from = others.map((other) => `"${KEY_LABELS[other] || other}"`).join(" and ");
+    return `${describeKey(key)} was ${from}, which now has no key.`;
+  }
+
   /* One control per thing study does, in the order a reader meets them: what
    * gets marked, which subtitle is being learnt from, what appears where, and
    * then how this box looks. */
@@ -2245,7 +2273,7 @@
         b.textContent = "press a key…";
         const key = await api.captureKey();
         b.dataset.capturing = "false";
-        if (key) api.updateSettings({ keys: { [name]: key } });
+        if (key) taken.textContent = bindKey(name, key);
         refreshRailSettings();
       });
 
@@ -2256,6 +2284,7 @@
       clear.title = `Switch "${label}" off`;
       clear.setAttribute("aria-label", `Switch "${label}" off`);
       clear.addEventListener("click", () => {
+        taken.textContent = "";
         api.updateSettings({ keys: { [name]: "" } });
         refreshRailSettings();
       });
@@ -2266,7 +2295,10 @@
       keys.append(said, cell);
       keyEls[name] = { b, clear };
     }
-    wrap.append(keys);
+    const taken = document.createElement("p");
+    taken.className = "sso-set__note sso-set__taken";
+    taken.setAttribute("role", "status");
+    wrap.append(keys, taken);
 
     const deck = document.createElement("button");
     deck.className = "sso-set__action";

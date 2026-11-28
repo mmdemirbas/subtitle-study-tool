@@ -51,6 +51,13 @@
     ["toggleOverlay", "Hide / show"],
     ["togglePanel", "This panel"],
   ];
+  // Every binding there is, for saying which one a key was taken from. Study's
+  // two are set in study's own window.
+  const KEY_LABELS = {
+    ...Object.fromEntries(KEY_FIELDS),
+    toggleStudy: "Study mode",
+    saveWord: "Save the top word",
+  };
 
   let host = null; // the element in the page; carries position only
   let shadow = null; // everything else lives in here
@@ -5116,7 +5123,10 @@
       clear.textContent = "⌫";
       clear.title = `Switch "${label}" off`;
       clear.setAttribute("aria-label", `Switch "${label}" off`);
-      clear.addEventListener("click", () => api.updateSettings({ keys: { [name]: "" } }));
+      clear.addEventListener("click", () => {
+        el.keysTaken.textContent = "";
+        api.updateSettings({ keys: { [name]: "" } });
+      });
       el.keyClears[name] = clear;
 
       const cell = document.createElement("div");
@@ -5130,18 +5140,26 @@
     actions.style.marginTop = "8px";
     actions.append(
       button("Reset keys", {
-        onClick: () => api.resetKeys(),
+        onClick: () => {
+          el.keysTaken.textContent = "";
+          api.resetKeys();
+        },
         title: "Put every binding back to its default",
       }),
       button("Switch them all off", {
-        onClick: () => api.updateSettings({
-          keys: Object.fromEntries(KEY_FIELDS.map(([name]) => [name, ""])),
-        }),
+        onClick: () => {
+          el.keysTaken.textContent = "";
+          api.updateSettings({ keys: Object.fromEntries(KEY_FIELDS.map(([name]) => [name, ""])) });
+        },
         title: "Leave every binding unset",
       }),
     );
 
-    wrap.append(el.keysEnabled.row, el.keysOff, grid, actions);
+    el.keysTaken = document.createElement("p");
+    el.keysTaken.className = "sso-note sso-note--warn sso-keys__taken";
+    el.keysTaken.setAttribute("role", "status");
+
+    wrap.append(el.keysEnabled.row, el.keysOff, grid, el.keysTaken, actions);
     return wrap;
   }
 
@@ -5154,8 +5172,24 @@
     target.textContent = "press a key…";
     const key = await api.captureKey();
     target.dataset.capturing = "false";
-    if (key) api.updateSettings({ keys: { [name]: key } });
+    if (key) el.keysTaken.textContent = bindKey(name, key);
     else refresh(api.status());
+  }
+
+  /* One key, one thing. Two bindings on one key left the second dead, with both
+   * buttons showing it: onKeyDown takes the first that matches. So the newest
+   * choice wins, the others are unset, and the answer is what to say about it. */
+  function bindKey(name, key) {
+    const bound = api.status().settings.keys;
+    const taken = Object.keys(bound).filter(
+      (other) => other !== name && String(bound[other]).toLowerCase() === key.toLowerCase(),
+    );
+    api.updateSettings({
+      keys: { ...Object.fromEntries(taken.map((other) => [other, ""])), [name]: key },
+    });
+    if (!taken.length) return "";
+    const from = taken.map((other) => `"${KEY_LABELS[other] || other}"`).join(" and ");
+    return `${describeKey(key)} was ${from}, which now has no key.`;
   }
 
   /* What to print on the key.
