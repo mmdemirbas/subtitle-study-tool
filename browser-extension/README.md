@@ -272,8 +272,13 @@ is verified on - its `<track>` per sidecar and embedded subtitle, served as
 WebVTT from `/subtitle?path=...`, with no change on the app's side.
 
 Where the page carries only one of your two languages, that one comes from the
-page and the other is searched for as before, refused for the same reasons an
-ordinary attach would refuse it. A `[CC]` track is offered by name and never
+page. On YouTube the other is YouTube's own automatic translation of it, in the
+same times, offered as *auto-translated* - read from YouTube's player and not
+yet confirmed on a live playback. Elsewhere the other is searched for as
+before, refused for the same reasons an ordinary attach would refuse it. Nothing
+is searched by itself on sites whose videos are their users' own (YouTube,
+Instagram, TikTok, X, Drive and the like): OpenSubtitles holds films and
+series. A press of the shortcut searches anywhere. A `[CC]` track is offered by name and never
 picked first; a forced-narrative track - the lines spoken in another language,
 translated - is offered as *foreign parts* and never picked at all.
 

@@ -808,6 +808,24 @@ something the worker's plain GET did not send. A tabii `pageFetch` refusing
   worker's `fetch` op route on the id to `fetchPageSubtitle`, which asks the
   frame for the URL, fetches it from the worker (host permissions, no CORS),
   and reads it through `parseTtml` into the cues `parseSrt` makes.
+- **A translation is a page track too.** YouTube's player response names the
+  languages it translates captions into (`translationLanguages`) and marks
+  each track `isTranslatable`; the ear posts both, and `translatedTracks` in
+  `content.js` adds `page:<titleId>:<language>:translated` for a wanted
+  language the video has no track in, the source track's URL with `tlang`.
+  Wanted languages are the settings list, the ones last watched in and
+  whatever the worker asks `sso:pageSubtitles` about. It ranks below every
+  real track. `src` tier as of 2026-11-28: read in yt-dlp and the player's own
+  script, never fetched with content here - a headless signed-out browser gets
+  empty caption files even for the player. The first real playback writes a
+  `pageFetch` line with the cue count or the HTTP status; YouTube answers 429
+  to translations it is limiting.
+- **No automatic search on sites of their users' own videos**
+  (`USER_VIDEO_HOSTS` in `background.js`) unless the page states a film or an
+  episode. From the log of 2026-11-11 to 11-28: 110 "could not find the other
+  language" messages on YouTube alone, for reviews and talks. A press still
+  searches, and "Looking for subtitles…" is said only when something is about
+  to be searched.
 - **Page first, and the refusals still apply to the half the page does not
   cover.** `planAutoAttach`: every preferred language on the page means no
   search at all; the first language only means the page's for it and

@@ -670,9 +670,9 @@ export function isPageFile(fileId) {
  * no punctuation and the odd wrong word; never a forced-narrative track,
  * which carries only the lines spoken in another language. All are still
  * offered by name in the panel. */
-const KIND_RANK = { subtitle: 0, sdh: 1, auto: 2 };
+const KIND_RANK = { subtitle: 0, sdh: 1, auto: 2, translated: 3 };
 
-const KIND_SUFFIX = { sdh: " [CC]", auto: " (auto)" };
+const KIND_SUFFIX = { sdh: " [CC]", auto: " (auto)", translated: " (auto-translated)" };
 
 export function pageResults(own, languages) {
   const tracks = own?.tracks?.filter((track) => track.kind in KIND_RANK) ?? [];

@@ -156,6 +156,14 @@ async function readTrack(track) {
   const response = await fetch(track.url);
   if (!response.ok) {
     letGo(response);
+    /* YouTube limits its translations apart from its captions (a yt-dlp
+     * maintainer, issue 13831: only auto-translated subtitles answer 429). Said
+     * as what it is, and once a session for the site. */
+    if (response.status === 429 && /[?&]tlang=/.test(track.url)) {
+      const refused = new Error("YouTube is refusing translated captions for now (429) - try again in a few minutes");
+      refused.sameForSite = true;
+      throw refused;
+    }
     throw new Error(`The page's own subtitle could not be fetched (${response.status})`);
   }
   const text = await response.text();

@@ -954,7 +954,7 @@ async function waitForVideo(tabId, first) {
  * presses the shortcut on a short video is asking, and is searched for. */
 const SHORT_PROGRAMME_S = 600;
 
-async function planAutoAttach(tab, frameId, { unsearched = "" } = {}) {
+async function planAutoAttach(tab, frameId, { unsearched = "", automatic = false, onSearch = null } = {}) {
   /* How long each step took, carried on every plan whichever way it returns.
    *
    * From 2026-11-09 the log put 16 to 120 seconds between "Looking for
@@ -979,6 +979,12 @@ async function planAutoAttach(tab, frameId, { unsearched = "" } = {}) {
   const context = await step("context", () => pageContextForTab(tab, frameId));
   const { title, year, season, episode, imdbId, altTitles } = context;
 
+  /* On a site of its users' own videos, nothing is searched for unless the
+   * page says it is a film or an episode; see USER_VIDEO_HOSTS. */
+  if (automatic && !unsearched && USER_VIDEO_HOSTS.test(context?.host || "") && !statesProgramme(context)) {
+    unsearched = NOT_SEARCHED_SITE;
+  }
+
   /* What the page's own player was handed comes before any of that.
    *
    * A track the page carries is timed to this picture and named for the title
@@ -988,7 +994,7 @@ async function planAutoAttach(tab, frameId, { unsearched = "" } = {}) {
    * the search runs for the second alone and is refused for exactly the
    * reasons an attach would be, because a second subtitle from the wrong
    * episode is the failure the refusals exist for. */
-  const own = pageResults(await step("own", () => send(tab.id, frameId, { type: "sso:pageSubtitles" })), languages);
+  const own = pageResults(await step("own", () => send(tab.id, frameId, { type: "sso:pageSubtitles", languages })), languages);
   const ownBest = pickBest(own, languages);
   const plan = {
     languages, title, year,
@@ -1040,6 +1046,7 @@ async function planAutoAttach(tab, frameId, { unsearched = "" } = {}) {
     };
   }
 
+  await onSearch?.(context);
   const searched = await step("search", () => planFor({ title, year, season, episode, imdbId, altTitles, languages, context }));
   if (!ownBest) return withChosen({ ...searched, own: plan.own, chosen: plan.chosen, ms });
   if (searched.decision !== "attach") {
@@ -1065,7 +1072,9 @@ async function planAutoAttach(tab, frameId, { unsearched = "" } = {}) {
  * is held. No allowance is spent - this is the page's own CDN, not
  * OpenSubtitles - so nothing here reports one. */
 async function fetchPageSubtitle(tabId, frameId, fileId) {
-  const own = tabId != null ? await send(tabId, frameId, { type: "sso:pageSubtitles" }) : null;
+  // A translation is listed for the languages asked about; see translatedTracks.
+  const translatedInto = /:([a-z]{2,3}):translated$/.exec(fileId)?.[1];
+  const own = tabId != null ? await send(tabId, frameId, { type: "sso:pageSubtitles", languages: translatedInto ? [translatedInto] : [] }) : null;
   const track = own?.tracks?.find((candidate) => candidate.id === fileId);
   if (!track) return { error: "The page no longer offers that subtitle - play the video and try again" };
   let read;
@@ -1485,9 +1494,15 @@ async function runAutoAttach(tab, frameId, status, { replacing = false, automati
      * of it. By the time a download is back there is nearly always somewhere
      * to put it. */
     const film = waitForVideo(tab.id, status);
-    if (!unsearched && !quiet) await notify(tab.id, frameId, "Looking for subtitles…");
+    // A press is answered at once.
+    if (!automatic) await notify(tab.id, frameId, "Looking for subtitles…");
 
-    const plan = await planAutoAttach(tab, frameId, { unsearched });
+    /* A run nobody asked for says it is looking only once it is about to
+     * search: a page whose own file covers it needs no "looking". */
+    const onSearch = async () => {
+      if (automatic && !quiet) await notify(tab.id, frameId, "Looking for subtitles…");
+    };
+    const plan = await planAutoAttach(tab, frameId, { unsearched, automatic, onSearch });
     // The whole decision, including the results it ranked, so "it picked the
     // wrong subtitle" can be answered without running the search again.
     trace.record("autoAttach", { frameId, plan });
@@ -1594,7 +1609,20 @@ const LEAD_FIRST_MS = 1500;
 
 const NOT_SEARCHED_SHORT = "not searched for - the programme is shorter than ten minutes";
 const NOT_SEARCHED_FRONT = "not searched for - a preview on the site's front page";
-const NOT_SEARCHED = [NOT_SEARCHED_SHORT, NOT_SEARCHED_FRONT];
+const NOT_SEARCHED_SITE = "not searched for - OpenSubtitles has films and series, not this site's videos";
+const NOT_SEARCHED = [NOT_SEARCHED_SHORT, NOT_SEARCHED_FRONT, NOT_SEARCHED_SITE];
+
+/* Sites whose videos are their users' own. A title there is a video's title,
+ * not a film's, and OpenSubtitles holds films and series, so a search of it
+ * can only miss or, worse, match a film by a word. Read out of the running log
+ * from 2026-11-11 to 11-28: YouTube alone showed 110 messages saying a
+ * language could not be found for a product review or a talk, and YouTube
+ * Studio and Drive pages were searched by their headings. A page there that
+ * states a film or an episode is still searched, and a press always searches. */
+const USER_VIDEO_HOSTS = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|instagram\.com|tiktok\.com|x\.com|twitter\.com|facebook\.com|linkedin\.com|reddit\.com|pinterest\.[a-z.]+|loom\.com|vimeo\.com|drive\.google\.com|docs\.google\.com)$/;
+
+const statesProgramme = (context) =>
+  Boolean(context?.announced || context?.imdbId || context?.season != null || context?.episode != null);
 
 /* Said once a browser session per site; see sayForSite in runAutoAttach.
  * Session storage, because the worker sleeps between videos and a set held

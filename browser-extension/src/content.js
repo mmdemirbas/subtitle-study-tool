@@ -1386,6 +1386,8 @@
            * or "auto" when the URL says nothing and the bytes have to. */
           format: String(track.format || "ttml"),
           url: track.url,
+          // The player will translate it on request; see translatedTracks.
+          ...(track.translatable === true ? { translatable: true } : {}),
           /* For a DASH manifest, which text track in it. */
           ...(track.dash && typeof track.dash === "object" ? { dash: { representation: String(track.dash.representation ?? ""), adaptation: String(track.dash.adaptation ?? "") } } : {}),
           /* Read off the browser's own text track: nothing to fetch. */
@@ -1413,6 +1415,8 @@
     if (data.type !== "tracks") return;
     const titleId = String(data.titleId || "");
     const tracks = normaliseTracks(titleId, Array.isArray(data.tracks) ? data.tracks : []);
+    // The languages the player itself translates its captions into, if it does.
+    const translations = Array.isArray(data.translations) ? data.translations.filter((code) => typeof code === "string") : [];
     /* A title that had subtitles a moment ago still has them.
      *
      * Prime Video's player asks for a title's resources more than once, and
@@ -1439,7 +1443,7 @@
      * kept in the list. */
     const listing = (list) => list.map((track) => track.id).join("|");
     const changed = pageSubtitles?.titleId !== titleId || listing(pageSubtitles.tracks) !== listing(tracks);
-    pageSubtitles = { site, titleId, tracks, at: Date.now(), where: pageWhere() };
+    pageSubtitles = { site, titleId, tracks, translations, at: Date.now(), where: pageWhere() };
     if (!changed) return;
     let hosts = [];
     try {
@@ -1671,6 +1675,7 @@
     for (const track of domSubtitles?.tracks ?? []) {
       if (!named.has(track.url)) tracks.push(shiftMs ? { ...track, shiftMs } : track);
     }
+    tracks.push(...translatedTracks(ear, tracks));
     const site = ear?.site ?? domSubtitles.site;
     const titleId = ear?.titleId ?? domSubtitles.titleId;
     if (withUrls) return { site, titleId, tracks };
@@ -1683,6 +1688,66 @@
 
   /* Without the URLs, for the panel and the mirror. */
   const pageSubtitleSummary = () => ownTracks();
+
+  /* The languages a translation of the page's captions is worth offering in:
+   * the reader's own. YouTube translates into 156, and listing them all would
+   * bury the page's real tracks. Read from the settings page's list and the
+   * languages last watched in, and added to by whatever the worker asks for,
+   * which knows the daemon's list too. */
+  const translationWanted = new Set();
+  function wantTranslations(codes) {
+    let added = false;
+    for (const code of Array.isArray(codes) ? codes : []) {
+      const language = code ? languageOf(String(code).toLowerCase()) : "";
+      if (language && !translationWanted.has(language)) {
+        translationWanted.add(language);
+        added = true;
+      }
+    }
+    return added;
+  }
+
+  /* The player's own translation of a track, for a language of the reader's
+   * that the video has no track in. YouTube makes these on request - the
+   * track's URL with `tlang` - and they keep the source's times, so nothing
+   * needs lining up.
+   *
+   * It is what the second subtitle on YouTube is now. It used to be a search
+   * of OpenSubtitles for the video's title, which holds films and series: in
+   * the running log from 2026-11-11 to 11-28, YouTube showed 110 messages
+   * saying the other language could not be found. A track a person wrote
+   * comes before the speech-recognised one as the source. */
+  function translatedTracks(ear, tracks) {
+    if (!ear?.translations?.length) return [];
+    const order = { subtitle: 0, sdh: 1, auto: 2 };
+    const [source] = ear.tracks
+      .filter((track) => track.translatable && track.kind in order)
+      .sort((a, b) => order[a.kind] - order[b.kind]);
+    if (!source) return [];
+    const made = [];
+    for (const language of translationWanted) {
+      if (tracks.some((track) => track.language === language && track.kind !== "forced")) continue;
+      const code = ear.translations.find((candidate) => languageOf(candidate.toLowerCase()) === language);
+      if (!code) continue;
+      let url;
+      try {
+        url = new URL(source.url, location.href);
+      } catch {
+        continue;
+      }
+      url.searchParams.set("tlang", code);
+      made.push({
+        id: `page:${ear.titleId}:${language}:translated`,
+        language,
+        code: language,
+        kind: "translated",
+        displayName: `Auto-translated from ${source.displayName || source.code}`,
+        format: source.format,
+        url: url.href,
+      });
+    }
+    return made;
+  }
 
   // --- placing things in a page that may have moved the coordinate system ----
 
@@ -8893,6 +8958,7 @@
       /* With the URLs, which status() leaves out: this is the worker about to
        * fetch one, and the only place the signed URL travels. */
       case "sso:pageSubtitles":
+        wantTranslations(message.languages);
         sendResponse(ownTracks({ withUrls: true }));
         return false;
 
@@ -9569,6 +9635,13 @@
   loadOverlayStyles();
   loadSettings();
   startTicking();
+  chrome.storage.local
+    .get(["sso:provider", USED_LANGUAGES_KEY])
+    .then((stored) => {
+      const added = [wantTranslations(stored?.["sso:provider"]?.languages), wantTranslations(stored?.[USED_LANGUAGES_KEY])];
+      if (added.some(Boolean)) notify();
+    })
+    .catch(() => {});
 
   /* Everything this injection added, undone. Called by the next injection so a
    * version upgrade leaves exactly one copy running. */

@@ -26,9 +26,18 @@
  *
  * Every track's URL asks for `fmt=vtt`, which the timedtext API serves along
  * with json3, srv1-3, ttml and srt (yt-dlp's `_SUBTITLE_FORMATS`), and the
- * worker reads with `subtitles/vtt.js`. Translations (`tlang=`) are not
- * offered here; the daemon makes those. Nothing rewrites the player's own
- * requests. The URLs are never written anywhere. */
+ * worker reads with `subtitles/vtt.js`. Each track says whether YouTube will
+ * translate it (`isTranslatable`) and the response names the languages it
+ * translates into (`translationLanguages`); both are posted, and content.js
+ * offers a translation for a language of the reader's that the video has no
+ * track in. Nothing rewrites the player's own requests. The URLs are never
+ * written anywhere.
+ *
+ * The token belongs to a video (yt-dlp, `youtube/pot/utils.py`, read
+ * 2026-11-28: a subtitle token is bound to the video id), so it is kept by
+ * the video its request named. It was one for the whole page, and every video
+ * after the first went out with the first one's - in the running log from
+ * 2026-11-11 to 11-28, 34 empty files were asked for with a token. */
 (() => {
   const MARK = "sso-ear";
   if (window.__ssoYouTubeHooked) return;
@@ -37,7 +46,7 @@
   const PLAYER = /\/youtubei\/v1\/player\b/;
   const TIMEDTEXT = /\/api\/timedtext\b/;
   const responses = new Map();
-  let proof = null;
+  const proofs = new Map(); // video id -> the player's token parameters for it
   let shown = "";
 
   const post = (message) => window.postMessage({ source: MARK, ...message }, location.origin);
@@ -70,14 +79,20 @@
         type: track.kind ?? "",
         displayName: nameOf(track.name),
         forced: false,
+        translatable: track.isTranslatable === true,
         keys: Object.keys(track),
       }));
   };
 
+  const translationsIn = (response) => {
+    const list = response?.captions?.playerCaptionsTracklistRenderer?.translationLanguages;
+    return (Array.isArray(list) ? list : []).map((one) => one?.languageCode).filter((code) => typeof code === "string");
+  };
+
   /* The URL the worker will fetch: the track's, asking for WebVTT, with the
-   * player's proof on it when one has been seen. Built at post time so a
-   * proof that arrives later reaches every track already listed. */
-  const urlFor = (track) => {
+   * player's proof for this video on it when one has been seen. Built at post
+   * time so a proof that arrives later reaches every track already listed. */
+  const urlFor = (track, id) => {
     let url;
     try {
       url = new URL(track.baseUrl, location.href);
@@ -85,7 +100,7 @@
       return "";
     }
     url.searchParams.set("fmt", "vtt");
-    if (proof) for (const [key, value] of Object.entries(proof)) url.searchParams.set(key, value);
+    for (const [key, value] of Object.entries(proofs.get(id) ?? {})) url.searchParams.set(key, value);
     return url.href;
   };
 
@@ -97,8 +112,9 @@
     post({
       type: "tracks",
       titleId: id,
-      tracks: found.tracks.map((track) => ({ ...track, baseUrl: undefined, url: urlFor(track), format: "vtt" })).filter((track) => track.url),
-      shape: [...found.shape, proof ? "pot" : "no-pot"],
+      tracks: found.tracks.map((track) => ({ ...track, baseUrl: undefined, url: urlFor(track, id), format: "vtt" })).filter((track) => track.url),
+      translations: found.translations,
+      shape: [...found.shape, proofs.has(id) ? "pot" : "no-pot"],
     });
   };
 
@@ -116,6 +132,7 @@
     }
     responses.set(id, {
       tracks,
+      translations: translationsIn(response),
       shape: [...Object.keys(response.captions?.playerCaptionsTracklistRenderer || {}), needsProof ? "exp=xpe" : "no-exp"],
     });
     if (shown === id) shown = "";
@@ -131,9 +148,10 @@
       return;
     }
     const pot = parsed.searchParams.get("pot");
-    if (!pot || proof?.pot === pot) return;
-    proof = { pot, potc: parsed.searchParams.get("potc") || "1", c: parsed.searchParams.get("c") || "WEB" };
-    shown = "";
+    const video = parsed.searchParams.get("v") || currentId();
+    if (!pot || !video || proofs.get(video)?.pot === pot) return;
+    proofs.set(video, { pot, potc: parsed.searchParams.get("potc") || "1", c: parsed.searchParams.get("c") || "WEB" });
+    if (shown === video) shown = "";
     show();
   };
 

@@ -2377,6 +2377,62 @@ Short stamp
     pageSubtitlesReply = () => null;
   }
 
+  /* A site of its users' own videos. The second language was a search of
+   * OpenSubtitles for the video's title, which holds films and series; in the
+   * running log from 2026-11-11 to 11-28 YouTube showed 110 messages saying a
+   * language could not be found, and 197 "Looking for subtitles…". */
+  {
+    const was = { tabUrl, tabStatusReply, sites: store["sso:autoSites"], daemonAnswers };
+    tabUrl = "https://www.youtube.com/watch?v=y";
+    store["sso:autoSites"] = { "https://www.youtube.com": true };
+    tabStatusReply = { ok: true, hasVideo: true, attached: false, seconds: 1500 };
+    const searches = [];
+    daemonAnswers = (url) => {
+      if (url.endsWith("/health")) return { default_languages: ["en", "tr"] };
+      if (url.includes("/search")) {
+        searches.push(url);
+        return { used: { query: "A Camera Review" }, results: [] };
+      }
+      return null;
+    };
+    await chrome.storage.local.set({ "sso:provider": { ...heldProvider, languages: ["en", "tr"] } });
+    const vtt = "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n";
+    const english = "https://www.youtube.com/api/timedtext?v=y&fmt=vtt";
+    const turkish = `${english}&tlang=tr`;
+    pageFiles = { [english]: vtt, [turkish]: vtt.replace("Hello", "Merhaba") };
+    const listed = (translated) => () => ({ site: "YouTube", titleId: "y", tracks: [
+      { ...track("en", "auto", english), id: "page:y:en:auto", format: "vtt" },
+      ...(translated ? [{ ...track("tr", "translated", turkish), id: "page:y:tr:translated", format: "vtt" }] : []),
+    ] });
+    const watching = { tab: { ...TAB, url: tabUrl } };
+
+    pageSubtitlesReply = listed(true);
+    sentToTab.length = 0;
+    await ask({ type: "sso:programme", mark: "1500|A Camera Review" }, watching);
+    const attached = sentToTab.filter((m) => m.type === "sso:attach").map((m) => m.payload?.fileId ?? m.message?.payload?.fileId);
+    t("on YouTube the other language is the player's own translation, with nothing searched and nothing to say",
+      attached.length === 2 && searches.length === 0 && !toasts().some((m) => /Looking for|not searched|Only /.test(m)),
+      JSON.stringify({ attached, searches: searches.length, said: toasts() }));
+
+    pageSubtitlesReply = listed(false);
+    sentToTab.length = 0;
+    await ask({ type: "sso:programme", mark: "1500|Another Review" }, watching);
+    t("a video with no translation to offer is still not searched for on OpenSubtitles",
+      searches.length === 0 && sentToTab.filter((m) => m.type === "sso:attach").length === 1 && !toasts().some((m) => /Looking for/.test(m)),
+      JSON.stringify({ searches: searches.length, said: toasts() }));
+
+    sentToTab.length = 0;
+    await ask({ type: "sso:command", command: "auto-attach" }, watching);
+    t("but a press is a question, and searches", searches.length >= 1 && toasts().includes("Looking for subtitles…"),
+      JSON.stringify({ searches: searches.length, said: toasts() }));
+
+    tabUrl = was.tabUrl;
+    tabStatusReply = was.tabStatusReply;
+    store["sso:autoSites"] = was.sites;
+    daemonAnswers = was.daemonAnswers;
+    pageSubtitlesReply = () => null;
+  }
+
   /* A <track> the document carries, the standard way. The catalogue app's
    * URL has no extension, so the bytes say which of the three it is; and its
    * cues are on the element's clock, which is the film's less the offset the
