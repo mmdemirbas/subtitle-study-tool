@@ -18,6 +18,18 @@
     <section id="blocker" class="blocker" hidden>
       <p id="blocker-message"></p>
       <pre id="blocker-hint" class="hint"></pre>
+      <!-- The way out of a missing key. Without it the popup on a first run
+           named the problem and offered nothing to press, and the settings
+           page that takes the key could only be found through
+           chrome://extensions. -->
+      <div id="blocker-actions" hidden>
+        <button id="blocker-settings" class="button button--primary button--wide">Open settings</button>
+        <p class="note note--dim">
+          A key is free:
+          <a href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noreferrer">opensubtitles.com → Consumers</a>.
+          Paste it into the settings and come back here.
+        </p>
+      </div>
     </section>
 
     <main id="main">
@@ -29,34 +41,36 @@
 ./run.sh</pre>
       </div>
       <p id="page-state" class="note">Checking this tab…</p>
-      <p id="attached" class="note note--strong" hidden></p>
+      <ul id="attached" class="attached" hidden></ul>
 
       <div class="actions">
         <button id="find" class="button button--primary">Find subtitles</button>
-        <button id="panel" class="button">Control panel</button>
+        <button id="panel" class="button" title="Opens over the video, so it still works in fullscreen: searching, timing and appearance live there.">Control panel</button>
       </div>
       <div class="actions">
         <button id="toggle" class="button button--wide" hidden>Hide subtitles</button>
       </div>
 
-      <!-- The control panel has this too, and the popup needs its own copy for
-           the case the panel cannot be clicked - which is one of the things
-           the report exists to explain. A toolbar popup is browser chrome, so
-           nothing the page draws can cover it. -->
-      <div class="actions">
-        <button id="diagnose" class="button button--wide">Diagnose this page</button>
-      </div>
-      <p id="diagnose-note" class="note note--dim" hidden></p>
-
-      <p class="note note--dim">
-        The control panel opens over the video, so it still works in fullscreen —
-        that is where searching, timing and appearance live.
-      </p>
+      <!-- Here as well as in the panel's settings window, because this is
+           where somebody goes to make a site stop. -->
+      <label id="auto-row" class="check" hidden>
+        <input id="auto" type="checkbox" />
+        <span>Add subtitles by themselves on <b id="auto-origin"></b></span>
+      </label>
     </main>
 
     <footer class="footer">
       <div id="shortcuts" class="shortcuts"></div>
-      <button id="edit-shortcuts" class="linkish">Change shortcuts</button>
+      <div class="links">
+        <button id="settings" class="linkish">Settings</button>
+        <button id="edit-shortcuts" class="linkish">Change shortcuts</button>
+        <!-- The control panel has this too, and the popup needs its own copy
+             for the case the panel cannot be clicked - which is one of the
+             things the report exists to explain. A toolbar popup is browser
+             chrome, so nothing the page draws can cover it. -->
+        <button id="diagnose" class="linkish">Diagnose this page</button>
+      </div>
+      <p id="diagnose-note" class="note note--dim" hidden></p>
     </footer>
 
     <script type="module" src="popup.js"></script>

@@ -27,6 +27,12 @@ const ui = {
   main: document.getElementById("main"),
   pageState: document.getElementById("page-state"),
   attached: document.getElementById("attached"),
+  blockerActions: document.getElementById("blocker-actions"),
+  blockerSettings: document.getElementById("blocker-settings"),
+  autoRow: document.getElementById("auto-row"),
+  auto: document.getElementById("auto"),
+  autoOrigin: document.getElementById("auto-origin"),
+  settings: document.getElementById("settings"),
   find: document.getElementById("find"),
   panel: document.getElementById("panel"),
   toggle: document.getElementById("toggle"),
@@ -87,46 +93,94 @@ async function init() {
     return block(config?.transportError || "Could not reach the extension's service worker.", "");
   }
 
-  setPill(
-    config.authenticated ? "signed in" : config.has_api_key ? "anonymous" : "no API key",
-    config.has_api_key ? "pill--ok" : "pill--bad",
-  );
+  /* "ready", with what that buys behind it. "signed in" and "anonymous" were
+   * the daemon's words for an OpenSubtitles account, and read as being signed
+   * in or out of the extension. */
+  setPill(config.has_api_key ? "ready" : "no API key", config.has_api_key ? "pill--ok" : "pill--bad");
+  ui.daemonState.title = !config.has_api_key
+    ? ""
+    : config.authenticated
+      ? "Signed in to OpenSubtitles: 10 downloads a day"
+      : "OpenSubtitles key without a login: 5 downloads a day";
 
   if (!config.has_api_key) {
-    return block(
-      "No OpenSubtitles API key configured. Create one (free) at " +
-        "opensubtitles.com/en/consumers.",
-      config.daemon_running
-        ? "cd subtitle-study-tool/subtitle-daemon\ncp config.example.json config.local.json"
-        : "Put it in the extension's options, under OpenSubtitles.",
-    );
+    // The daemon reads a file and the extension its own settings page.
+    return config.daemon_running
+      ? block(
+          "The subtitle daemon has no OpenSubtitles API key. Put one in its config.local.json:",
+          "cd subtitle-study-tool/subtitle-daemon\ncp config.example.json config.local.json",
+        )
+      : block("Subtitles are found on OpenSubtitles, which needs an API key of your own.", "", { settings: true });
   }
 
   await refresh();
 }
+
+/* Pages a browser keeps every extension off. "Reload the tab" is advice that
+ * cannot work on them. */
+const CLOSED_PAGE = /^(chrome|edge|brave|about|chrome-extension|devtools|view-source):|^https:\/\/chromewebstore\.google\.com\//;
 
 async function refresh() {
   const status = await tabStatus(session.tab.id);
   session.frameId = status?.frameId ?? 0;
 
   if (!status) {
-    ui.pageState.textContent =
-      "The extension is not running on this page. Reload the tab and try again.";
+    ui.pageState.textContent = CLOSED_PAGE.test(session.tab.url || "")
+      ? "The browser keeps extensions off this page. Open the page with the video."
+      : "The extension is not running on this page. Reload the tab and try again.";
     ui.find.disabled = true;
     ui.panel.disabled = true;
     return;
   }
+  await renderAutoSite();
 
   ui.pageState.textContent = status.hasVideo
     ? "Video detected on this page."
     : "No video detected yet. Start playback, then try again.";
 
   if (status.attached) {
+    /* Every subtitle that is on, not the first one: with two attached the
+     * popup named one, which reads as the other not being there. */
+    const tracks = status.tracks?.length ? status.tracks : [{ label: status.label, cueCount: status.cueCount }];
     ui.attached.hidden = false;
-    ui.attached.textContent = `${status.label || "Attached"} · ${status.cueCount} lines`;
+    ui.attached.replaceChildren(
+      ...tracks.map((track) => {
+        const row = document.createElement("li");
+        const name = document.createElement("span");
+        name.className = "attached__name";
+        name.textContent = track.label || "Attached";
+        name.title = track.label || "";
+        const count = document.createElement("span");
+        count.className = "attached__count";
+        count.textContent = `${track.cueCount} lines`;
+        row.append(name, count);
+        return row;
+      }),
+    );
     ui.toggle.hidden = false;
     ui.toggle.textContent = status.visible ? "Hide subtitles" : "Show subtitles";
   }
+}
+
+async function renderAutoSite() {
+  const site = await chrome.runtime.sendMessage({ type: "sso:daemon", op: "autoSite", args: { tabId: session.tab.id } });
+  if (!site?.origin) return;
+  ui.autoRow.hidden = false;
+  ui.auto.checked = site.enabled;
+  ui.autoOrigin.textContent = site.origin.replace(/^https?:\/\/(www\.)?/, "");
+}
+
+ui.auto.addEventListener("change", () => {
+  chrome.runtime
+    .sendMessage({ type: "sso:daemon", op: "autoSiteSet", args: { tabId: session.tab.id, enabled: ui.auto.checked } })
+    .catch((error) => {
+      ui.diagnoseNote.hidden = false;
+      ui.diagnoseNote.textContent = String(error?.message || error);
+    });
+});
+
+for (const button of [ui.settings, ui.blockerSettings]) {
+  button.addEventListener("click", () => chrome.runtime.openOptionsPage());
 }
 
 // --- actions ----------------------------------------------------------------
@@ -241,11 +295,12 @@ function setPill(text, className) {
   ui.daemonState.className = `pill ${className}`;
 }
 
-function block(message, hint) {
+function block(message, hint, { settings = false } = {}) {
   ui.main.hidden = true;
   ui.blocker.hidden = false;
   ui.blockerMessage.textContent = message;
   ui.blockerHint.textContent = hint;
   ui.blockerHint.hidden = !hint;
+  ui.blockerActions.hidden = !settings;
   if (ui.daemonState.textContent === "checking…") setPill("offline", "pill--bad");
 }

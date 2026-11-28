@@ -159,7 +159,67 @@ main {
   background: var(--bg-raised);
   border: 1px solid var(--border);
   border-radius: 6px;
-  white-space: pre;
+  /* Wrapped: a hint cut off at the popup's edge is one nobody can follow. */
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.blocker a {
+  color: var(--text);
+}
+
+/* --- what is on, and the site switch ---------------------------------------- */
+
+.attached {
+  margin: 0 0 10px;
+  padding: 0;
+  list-style: none;
+}
+
+.attached li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 12px;
+}
+
+.attached__name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.attached__count {
+  color: var(--text-dim);
+  white-space: nowrap;
+}
+
+.check {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin-top: 10px;
+  font-size: 12px;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.check input {
+  margin: 2px 0 0;
+}
+
+.check b {
+  font-weight: 500;
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+
+.links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
 }
 
 /* --- footer --------------------------------------------------------------- */
