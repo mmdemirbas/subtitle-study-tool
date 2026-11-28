@@ -89,6 +89,12 @@
    * searchOnOpening. */
   let searchedHere = false;
   let searching = 0;
+  /* The newest search. An answer to any other is about words, or a programme,
+   * that the screen has moved on from. */
+  let searchSeq = 0;
+  /* What is being downloaded from this screen, or null. A download is metered,
+   * five to ten a day, so one is asked for at a time. */
+  let fetching = null;
 
   /* Which of the two subtitles the next attach lands on. Not stored: it is a
    * property of the search you are doing right now, and a remembered value
@@ -4041,10 +4047,12 @@
           title: track.displayName ? `${track.displayName} · ${track.code}` : track.code,
         });
         b.className = "sso-seg__b";
+        b.dataset.file = String(track.id);
         withFlag(b, track.code || track.language, `${track.language.toUpperCase()}${suffix}`);
         return b;
       }),
     );
+    markBusy();
   }
 
   /* --- making a subtitle ---------------------------------------------------
@@ -4398,6 +4406,7 @@
   function forgetSearch(mark, { refill = false } = {}) {
     searchedFor = mark;
     searchedHere = false;
+    searchSeq += 1;
     lastResults = [];
     lastResolved = null;
     lastMissing = [];
@@ -4428,6 +4437,7 @@
   }
 
   async function searchAndShow(query) {
+    const mine = ++searchSeq;
     el.results.replaceChildren();
     el.resultsHead.hidden = true;
     el.tryBest.hidden = true;
@@ -4438,6 +4448,7 @@
      * frame holds the video, and on an embedded player that frame can see
      * neither the page's metadata nor its episode list. */
     const context = (await api.daemon("pageContext", {})) || {};
+    if (mine !== searchSeq) return;
     const response = await api.daemon("search", {
       query,
       title: query ? "" : context.title || document.title,
@@ -4463,6 +4474,8 @@
       season: context.season ?? undefined,
       episode: context.episode ?? undefined,
     });
+    // A slow answer must not land over a newer one's results.
+    if (mine !== searchSeq) return;
     if (!response || response.transportError || response.error) {
       sayFailure(response, "The search failed.");
       return;
@@ -4611,11 +4624,33 @@
         }
         b.append(flags);
 
+        b.dataset.file = String(result.file_id);
         b.addEventListener("click", () => api.detached(attachResult(result), "That subtitle"));
         item.append(b);
         return item;
       }),
     );
+    markBusy();
+  }
+
+  /* Everything on this screen that would download is out of reach while
+   * something is downloading, and the row asked for says it is the one. */
+  function setFetching(what) {
+    fetching = what;
+    markBusy();
+  }
+
+  function markBusy() {
+    const busy = fetching !== null;
+    const buttons = [
+      ...(el.results?.querySelectorAll(".sso-result") ?? []),
+      ...(el.ownList?.querySelectorAll("button") ?? []),
+    ];
+    for (const b of buttons) {
+      b.disabled = busy;
+      b.dataset.busy = busy && b.dataset.file === String(fetching) ? "true" : "false";
+    }
+    if (el.tryBest) el.tryBest.disabled = busy;
   }
 
   /* --- letting the timing choose the subtitle ---------------------------------
@@ -4655,6 +4690,16 @@
   }
 
   async function tryBest() {
+    if (fetching !== null) return;
+    setFetching("best");
+    try {
+      await tryTheBest();
+    } finally {
+      setFetching(null);
+    }
+  }
+
+  async function tryTheBest() {
     const shown = languageChoice
       ? lastResults.filter((result) => (result.language || "").toLowerCase() === languageChoice)
       : lastResults;
@@ -4671,13 +4716,6 @@
     );
     const reference = referenceSlot >= 0 ? api.cueTimes(referenceSlot) : null;
 
-    /* Re-enabled in a finally, not after the loop.
-     *
-     * Anything thrown between the two assignments left the button disabled for
-     * the life of the panel, with no way back short of closing and reopening
-     * it - a control that has permanently stopped working because one download
-     * went wrong. runDiagnostic already had this shape and these two did not. */
-    el.tryBest.disabled = true;
     const tried = [];
     const failed = [];
     try {
@@ -4705,7 +4743,6 @@
         result.words = response.meta?.words ?? null;
       }
     } finally {
-      el.tryBest.disabled = false;
       renderResults(lastResults, lastThreshold);
     }
     if (!tried.length) {
@@ -4809,6 +4846,22 @@
    * caches, so the repeat was free in quota and still a round trip spent on a
    * file already in hand. */
   async function attachResult(result, { cues = null } = {}) {
+    // With the cues in hand nothing is downloaded, and tryBest holds the guard.
+    if (cues) return fetchAndAttach(result, cues);
+    // A second press, or a second row, while one is on its way.
+    if (fetching !== null) return null;
+    // Disabling the pressed row drops the focus it had; it gets it back.
+    const pressed = shadow.activeElement;
+    setFetching(result.file_id);
+    try {
+      return await fetchAndAttach(result, null);
+    } finally {
+      setFetching(null);
+      if (pressed?.isConnected && !shadow.activeElement) pressed.focus({ preventScroll: true });
+    }
+  }
+
+  async function fetchAndAttach(result, cues) {
     const slot = targetSlot;
     if (!cues) sayFind(result.cached ? "Loading…" : "Downloading…");
 

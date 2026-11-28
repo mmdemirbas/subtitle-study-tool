@@ -13050,6 +13050,64 @@
         }
       });
 
+      check("one download at a time, and a late search answer is dropped", async () => {
+        /* A double press, or a press on a second row while the first was still
+         * coming, spent two of the day's five downloads. */
+        await window.__ssoPanel.show();
+        const fetched = [];
+        const answers = {};
+        let deliver = () => {};
+        window.__stubDaemon = {
+          pageContext: () => ({}),
+          search: (args) => new Promise((done) => {
+            answers[args.query] = () => done({
+              results: someResults(3).map((r) => ({ ...r, release: `${args.query}.${r.file_id}` })),
+              auto_attach_threshold: 0.75,
+            });
+          }),
+          fetch: (args) => new Promise((done) => {
+            fetched.push(args.fileId);
+            deliver = () => done({ cues: CUES });
+          }),
+        };
+        try {
+          window.__ssoPanel.openFind(0);
+          await sleep(150);
+          const find = async (words) => {
+            findBox().value = words;
+            [...findScreen().querySelectorAll("button")].find((b) => b.textContent === "Search").click();
+            await sleep(80);
+          };
+          const rows = () => [...findScreen().querySelectorAll(".sso-result")];
+
+          await find("slow");
+          await find("quick");
+          answers.quick();
+          await sleep(100);
+          answers.slow();
+          await sleep(100);
+          if (!rows()[0]?.textContent.includes("quick."))
+            throw new Error(`the late answer won: "${rows()[0]?.textContent}"`);
+
+          rows()[0].click();
+          rows()[0].click();
+          rows()[1].click();
+          findScreen().querySelector(".sso-try").click();
+          await sleep(120);
+          if (fetched.length !== 1) throw new Error(`${fetched.length} downloads asked for: ${fetched}`);
+          if (!rows()[1].disabled) throw new Error("the other rows can still be pressed");
+          deliver();
+          await sleep(250);
+          if (rows().some((row) => row.disabled)) throw new Error("the rows stayed disabled");
+        } finally {
+          deliver();
+          window.__stubDaemon = null;
+          findBox().value = "";
+          panelShadow().querySelector(".sso-panel__back").click();
+          await window.__ssoApi.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 1, slot: 0 });
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by

@@ -2117,7 +2117,19 @@ input.sso-swatch::-webkit-color-swatch {
   cursor: pointer;
 }
 
-.sso-result:hover {
+/* While one is downloading the rest wait, and look it; the one asked for
+ * stays lit so the press is seen to have landed. */
+button.sso-result:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+button.sso-result[data-busy="true"] {
+  opacity: 1;
+  box-shadow: inset 3px 0 0 var(--sso-accent);
+}
+
+.sso-result:hover:not(:disabled) {
   background: var(--sso-fill);
 }
 
