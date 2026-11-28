@@ -12925,25 +12925,16 @@
       const studyWithAWord = async () => {
         const was = { ...window.__ssoStudy.settings() };
         await window.__ssoApi.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 1, language: "en", slot: 0 });
-        window.__ssoStudy.updateSettings({ auto: true, rarityRank: 4000, trailOff: [], showFocus: true });
+        /* Rank 500, so more than one word of the line counts: by this point in
+         * a full run "frankly" has been saved, and a saved word is not put in
+         * the strip again. */
+        window.__ssoStudy.updateSettings({ auto: true, rarityRank: 500, trailOff: [], showFocus: true });
         await window.__ssoStudy.setEnabled(true);
         /* Polled with a deadline: switching study on can return while another
          * caller is still building it, and ranking a line is a round trip. */
         const until = performance.now() + 6000;
         while (!stripOf(0).querySelector(".sso-trail__word")) {
-          if (performance.now() > until) {
-            const now = window.__ssoStudy.settings();
-            const status = window.__ssoApi.status();
-            throw new Error(`no word reached the strip: ${JSON.stringify({
-              enabled: now.enabled, slots: now.studySlots, off: now.trailOff, auto: now.auto,
-              rank: now.rarityRank, max: now.maxPerCue, t: video.currentTime,
-              tracks: status.tracks.map((x) => [x.attached, x.visible, x.language, x.offsetMs, x.rate]),
-              drift: status.adDriftMs, ad: status.inAd,
-              cue: cueOf(0)?.textContent,
-              words: wordsIn(0).map((w) => `${w.dataset.w}:${w.dataset.rare}`),
-              strips: shadowOf().querySelectorAll(".sso-strip").length,
-            })}`);
-          }
+          if (performance.now() > until) throw new Error("no word reached the strip");
           await showSpeakerCue();
           await showWordyCue();
           await sleep(400);
