@@ -1195,19 +1195,63 @@ button.sso-track__learn:hover:not(:disabled) {
   background: var(--sso-fill);
 }
 
-/* Narrow, the chips give their words back to the name.
+/* Narrow, the name has a line of its own.
  *
- * The one chip left is the amber "learning", and at 280px even that costs the
- * subtitle's name characters it cannot spare - the name is the one thing on
- * the card that says which subtitle this is. So the word goes and the mark
- * stays, with its title text. The chip that said which one the keys move is
- * gone entirely: the card says that now, by being the selected one. */
-/* 400px, not 310. The threshold was set when the head carried four small
- * glyphs and no language pill; it now carries a 26px verb group and a 25px
- * label as well, and the measurement says the word costs 32px the name does
- * not have below 400. Above it the word is back, because the word is what
- * makes this control explain itself. */
-@container (max-width: 400px) {
+ * Reported as a card that could not say which file was on: at the 340px the
+ * panel opens at, the reading and the four controls left the name 38px, and
+ * "Night.Ferry.2024.1080p.WEB-DL..." came out as "Night....". So below the
+ * width where both fit, the identity takes the whole first line and the reading
+ * and the verbs take the second. The reading stays at the left and the switch
+ * is pushed to the verbs, so the clear appearing moves neither of them. The
+ * map row is untouched - its width is the constraint on everything here. */
+@container (max-width: 520px) {
+  /* The line it costs is paid for out of the head's own padding: two maps are
+   * matched by eye, and the distance between them is held under 80px. */
+  .sso-track__head {
+    row-gap: 0;
+    padding-top: var(--sso-s1);
+    padding-bottom: 2px;
+  }
+
+  /* Still a 24px target: it is the button that selects the card and, twice
+   * pressed, changes the file. */
+  .sso-track__label {
+    flex: 1 0 100%;
+    align-items: center;
+    height: 24px;
+    min-height: 24px;
+  }
+
+  /* One name, not two words: the split is for the ellipsis, so the gap between
+   * the label's parts comes back off between them, and the ending is never the
+   * part that is cut. */
+  .sso-track__tail {
+    flex: none;
+    margin-left: -6px;
+  }
+
+  .sso-track__name,
+  .sso-track__tail {
+    color: var(--sso-ink-2);
+  }
+
+  .sso-track__right {
+    flex: 1 0 100%;
+  }
+
+  button.sso-track__learn {
+    margin-left: auto;
+  }
+}
+
+/* Narrowest of all, the chip gives up its word.
+ *
+ * The one chip left is the amber "learning", and at the 280px floor the reading,
+ * its clear, the word and three verbs do not fit one line. So the word goes and
+ * the mark stays, with its title text. It used to go below 400px, which is
+ * where the panel opens - the switch was a bare dot for most readers - because
+ * the name shared that line. It does not any more. */
+@container (max-width: 300px) {
   .sso-sync__clear[data-idle="true"] {
     display: none;
   }
@@ -1265,7 +1309,7 @@ button.sso-track__learn[data-on="false"] {
 /* Narrow, the pill is a dot: solid when studied, an empty ring when not. Same
  * threshold as the rule that drops the word - two different numbers here left
  * a card between them showing a filled amber pill with no text in it. */
-@container (max-width: 400px) {
+@container (max-width: 300px) {
   button.sso-track__learn[data-on="true"] {
     background: none;
   }

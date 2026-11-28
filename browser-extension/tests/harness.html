@@ -12813,6 +12813,41 @@
         }
       });
 
+      check("the card shows enough of the file name to tell which file is on", async () => {
+        /* At 340px, the width the panel opens at, the name shared its line with
+         * the reading and four controls and came out as "Night....". A reader
+         * could not tell which release was on without hovering. */
+        const host = panelShadow()?.host;
+        await window.__ssoPanel.show();
+        await sleep(120);
+        const was = panelShadow().host.getBoundingClientRect().width;
+        const name = "Night.Ferry.2024.1080p.WEB-DL.DDP5.1.H.264-FLUX";
+        await window.__ssoApi.attach({ cues: CUES, label: `EN \u00b7 ${name}`, fileId: 701, language: "en", slot: 0 });
+        window.__ssoApi.setOffset(-12500, { slot: 0, quiet: true });
+        try {
+          window.__ssoPanel.applySize(340);
+          await sleep(150);
+          const card = [...panelShadow().querySelectorAll(".sso-track")].find((c) => !c.hidden);
+          const shown = [".sso-track__name", ".sso-track__tail"]
+            .reduce((sum, part) => sum + card.querySelector(part).getBoundingClientRect().width, 0);
+          if (shown < 200) throw new Error(`${Math.round(shown)}px of the name shows at 340px`);
+          if (!card.querySelector(".sso-track__label").title.includes(name))
+            throw new Error("hovering does not give the whole name");
+          const edge = card.getBoundingClientRect().right;
+          for (const control of card.querySelectorAll(".sso-track__right button, .sso-track__right input")) {
+            const box = control.getBoundingClientRect();
+            if (box.width && box.right > edge + 1) throw new Error(`${control.className} runs past the card`);
+          }
+          const map = card.querySelector(".sso-map__plot").getBoundingClientRect().width;
+          if (map < 150) throw new Error(`the map is ${Math.round(map)}px wide at 340px`);
+        } finally {
+          window.__ssoApi.setOffset(0, { slot: 0, quiet: true });
+          window.__ssoPanel.applySize(was);
+          await window.__ssoApi.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 1, slot: 0 });
+          await sleep(100);
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by
