@@ -4080,14 +4080,15 @@
     el.ownNote.textContent = `${own.site} carries ${tracks.length === 1 ? "its own subtitle" : `${tracks.length} subtitles of its own`}, timed to this picture:`;
     el.ownList.replaceChildren(
       ...tracks.map((track) => {
-        const suffix = track.kind === "sdh" ? " [CC]" : track.kind === "forced" ? " (foreign parts)" : track.kind === "auto" ? " (auto)" : "";
+        const KIND_SUFFIX = { sdh: " [CC]", forced: " (foreign parts)", auto: " (auto)", translated: " (auto-translated)" };
+        const suffix = KIND_SUFFIX[track.kind] || "";
         const b = button("", {
           onClick: () =>
             api.detached(
               attachResult({
                 file_id: track.id,
                 language: track.language,
-                release: track.kind === "sdh" ? `${own.site} [CC]` : track.kind === "auto" ? `${own.site} (auto)` : own.site,
+                release: `${own.site}${track.kind === "forced" ? "" : suffix}`,
                 movie_name: track.displayName || "",
                 identified: true,
                 match_score: 1,

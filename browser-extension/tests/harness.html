@@ -5341,6 +5341,10 @@
           flexy.setAttribute("video-id", "aaaaaaaaaaa");
           for (let i = 0; i < 80 && own()?.titleId !== "aaaaaaaaaaa"; i++) await sleep(25);
           if (own()?.titleId !== "aaaaaaaaaaa" || own().tracks.length !== 3) throw new Error(`after the navigation: ${JSON.stringify(own())}`);
+          // The token was made for the first video; this one goes without.
+          const next = await askEar();
+          if (next.titleId !== "aaaaaaaaaaa" || next.tracks.some((t) => /[?&]pot=/.test(t.url))) throw new Error(`the next video's tracks: ${next.titleId} ${next.tracks.map((t) => t.url).join(" ")}`);
+          if (!next.tracks.every((t) => t.translatable === true) || next.translations?.join() !== "ab") throw new Error(`translations: ${JSON.stringify(next.translations)}`);
         } finally {
           flexy.remove();
           delete window.ytInitialPlayerResponse;
@@ -13424,6 +13428,26 @@
         await sleep(2400);
         const toast = [...document.querySelectorAll("div")].map((d) => d.shadowRoot?.querySelector(".sso-toast")).find(Boolean);
         if (toast?.dataset.visible !== "true") throw new Error("gone within 2.4 seconds");
+      });
+
+      check("a language YouTube has no track in is offered as its own translation", async () => {
+        const say = (message) => window.postMessage({ source: "sso-ear", ...message }, "*");
+        say({
+          type: "tracks", titleId: "yt-translate", shape: [], translations: ["de", "fr"],
+          tracks: [{ language: "en", type: "", displayName: "English", translatable: true, format: "vtt", url: "https://example.invalid/api/timedtext?v=yt-translate&fmt=vtt" }],
+        });
+        try {
+          await sleep(60);
+          let answer;
+          for (const listener of window.__listeners) listener({ type: "sso:pageSubtitles", languages: ["de"] }, {}, (reply) => { answer = reply; });
+          const made = answer?.tracks?.find((t) => t.id === "page:yt-translate:de:translated");
+          if (made?.kind !== "translated" || new URL(made.url).searchParams.get("tlang") !== "de") throw new Error(JSON.stringify(answer?.tracks));
+          if (answer.tracks.some((t) => t.language === "fr")) throw new Error("offered a language nobody asked for");
+          const listed = window.__ssoApi.status().own?.tracks ?? [];
+          if (!listed.some((t) => t.id === made.id && !t.url)) throw new Error(`the panel's list: ${JSON.stringify(listed)}`);
+        } finally {
+          await pageCarriesNothing();
+        }
       });
 
       check("a word with a meaning and no translation shows the meaning in its strip", async () => {
