@@ -3890,7 +3890,7 @@
         if (el.moreResults.hidden) el.results.children[first]?.firstElementChild?.focus();
       },
     });
-    el.moreResults.className = "sso-more";
+    el.moreResults.className = "sso-results__more";
     el.moreResults.hidden = true;
 
     el.search = section("From OpenSubtitles");

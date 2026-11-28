@@ -2117,7 +2117,7 @@ input.sso-swatch::-webkit-color-swatch {
   cursor: pointer;
 }
 
-button.sso-more {
+button.sso-results__more {
   width: 100%;
   margin-top: var(--sso-s2);
 }

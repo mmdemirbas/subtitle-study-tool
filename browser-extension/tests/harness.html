@@ -13226,7 +13226,7 @@
           if (unexplained.length) throw new Error(`nothing says what ${unexplained.join(", ")} means`);
           const count = () => findScreen().querySelectorAll(".sso-result").length;
           if (count() !== 30) throw new Error(`${count()} rows at first`);
-          const more = findScreen().querySelector(".sso-more");
+          const more = findScreen().querySelector(".sso-results__more");
           if (!more || more.hidden) throw new Error("no way to the other twenty");
           more.click();
           await sleep(150);
