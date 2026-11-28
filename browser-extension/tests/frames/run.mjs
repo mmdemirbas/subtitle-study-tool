@@ -636,6 +636,10 @@ try {
           })),
         ));
 
+  /* The panel's own name for its ×, as a screen reader hears it - which is
+   * what the diagnose report lists, since it reads aria-label first. */
+  const PANEL_CLOSE = "Close the panel";
+
   /* And the end of it, as a reader performs it: press the button, press
    * something on what opens. A hit test is not a click - the first version of
    * this check watched for the panel's host rather than its box and reported
@@ -643,7 +647,7 @@ try {
   if (ccInFullscreen) {
     await page.mouse.click(ccInFullscreen.at[0], ccInFullscreen.at[1]);
     await page.waitForTimeout(900);
-    const close = await until(async () => pressable("Close"), 4000);
+    const close = await until(async () => pressable(PANEL_CLOSE), 4000);
     t("pressing it opens a panel there that answers its own controls",
       Boolean(close) && close.frameId === ccInFullscreen.frameId,
       JSON.stringify({ cc: ccInFullscreen.frameId, panel: close?.frameId ?? null }));
@@ -672,12 +676,12 @@ try {
     await page.waitForTimeout(1200);
     const backOut = await until(async () => {
       await wake();
-      const seen = await pressable("Close");
+      const seen = await pressable(PANEL_CLOSE);
       // Wait for it to have MOVED, not merely to exist: the panel the film's
       // frame drew is still there for a moment while the roles change hands.
       return seen && seen.frameId === 0 ? seen : null;
     }, 20000);
-    const stillInside = backOut ? null : await pressable("Close");
+    const stillInside = backOut ? null : await pressable(PANEL_CLOSE);
     t("leaving fullscreen brings the panel back out of the player's frame",
       Boolean(backOut),
       backOut
