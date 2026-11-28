@@ -12931,7 +12931,19 @@
          * caller is still building it, and ranking a line is a round trip. */
         const until = performance.now() + 6000;
         while (!stripOf(0).querySelector(".sso-trail__word")) {
-          if (performance.now() > until) throw new Error("no word reached the strip");
+          if (performance.now() > until) {
+            const now = window.__ssoStudy.settings();
+            const status = window.__ssoApi.status();
+            throw new Error(`no word reached the strip: ${JSON.stringify({
+              enabled: now.enabled, slots: now.studySlots, off: now.trailOff, auto: now.auto,
+              rank: now.rarityRank, max: now.maxPerCue, t: video.currentTime,
+              tracks: status.tracks.map((x) => [x.attached, x.visible, x.language, x.offsetMs, x.rate]),
+              drift: status.adDriftMs, ad: status.inAd,
+              cue: cueOf(0)?.textContent,
+              words: wordsIn(0).map((w) => `${w.dataset.w}:${w.dataset.rare}`),
+              strips: shadowOf().querySelectorAll(".sso-strip").length,
+            })}`);
+          }
           await showSpeakerCue();
           await showWordyCue();
           await sleep(400);
@@ -13162,6 +13174,7 @@
         const escape = (node) => node.dispatchEvent(new KeyboardEvent("keydown",
           { key: "Escape", code: "Escape", bubbles: true, composed: true, cancelable: true }));
         const gone = () => panelShadow().host.hidden;
+        const keysWere = window.__ssoApi.status().settings.keysEnabled;
         try {
           was = await studyWithAWord();
           await window.__ssoPanel.show();
@@ -13179,9 +13192,14 @@
           await sleep(80);
           if (!gone()) throw new Error("Escape left the panel open");
 
-          document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", code: "KeyP", bubbles: true }));
-          await window.__ssoPanel.toggle();
+          /* Through the binding itself: content.js hears the key on the document
+           * and opens the panel from inside that same event. */
+          window.__ssoApi.resetKeys();
+          window.__ssoApi.updateSettings({ keysEnabled: true });
+          document.body.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
           await sleep(80);
+          document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "p", code: "KeyP", bubbles: true }));
+          await sleep(250);
           const held = panelShadow().activeElement;
           if (!held?.classList.contains("sso-panel")) throw new Error("opened by key, focus stayed outside");
           escape(held);
@@ -13199,6 +13217,7 @@
           await sleep(150);
           if (window.__ssoStudy.settings().showFocus) throw new Error("Escape left the focus box up");
         } finally {
+          window.__ssoApi.updateSettings({ keysEnabled: keysWere });
           await window.__ssoPanel.show();
           if (was) await putStudyBack(was);
         }

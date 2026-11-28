@@ -5966,8 +5966,10 @@
   const notePointer = () => {
     lastPointerAt = performance.now();
   };
-  document.addEventListener("keydown", noteKey, true);
-  document.addEventListener("pointerdown", notePointer, true);
+  /* On the window, which hears a key before the document does. content.js opens
+   * the panel from a document listener registered ahead of anything here. */
+  window.addEventListener("keydown", noteKey, true);
+  window.addEventListener("pointerdown", notePointer, true);
   const byKeyboard = () =>
     lastKeyAt > lastPointerAt && performance.now() - lastKeyAt < KEYBOARD_RECENT_MS;
 
@@ -6075,8 +6077,8 @@
     styleWindow?.destroy();
     styleWindow = null;
     window.removeEventListener("resize", clampIntoView);
-    document.removeEventListener("keydown", noteKey, true);
-    document.removeEventListener("pointerdown", notePointer, true);
+    window.removeEventListener("keydown", noteKey, true);
+    window.removeEventListener("pointerdown", notePointer, true);
     chrome.storage.onChanged.removeListener(onStorageChanged);
     unsubscribe?.();
     unsubscribe = null;
