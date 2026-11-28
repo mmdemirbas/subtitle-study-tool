@@ -71,7 +71,7 @@ const stub = createServer((req, res) => {
       return send({ cues, meta: { file_id: id, language: cues === turkish ? "tr" : "en", cue_count: cues.length }, from_cache: true, remaining: 7 });
     }
     if (p === "/cached") return send({ subtitles: [] });
-    if (p === "/lookup") return send({ word: url.searchParams.get("word"), phonetic: "/ɪˈfɛm.ə.ɹəl/", translation: "geçici", definitions: [{ part_of_speech: "adjective", text: "Lasting for a short period of time." }], source: "stub" });
+    if (p === "/lookup") return send({ word: url.searchParams.get("word"), phonetic: "/ɪˈfɛm.ə.ɹəl/", translation: "geçici", definitions: [{ partOfSpeech: "adjective", sense: "Lasting for a short period of time." }], source: "stub" });
     if (p === "/gloss") return send({ glosses: [] });
     if (p === "/translate" && req.method === "GET") return send({ languages: [{ code: "tr", name: "Turkish" }, { code: "de", name: "German" }], jobs: [], model: "google-translate" });
     return send({ error: "no such endpoint" }, 404);

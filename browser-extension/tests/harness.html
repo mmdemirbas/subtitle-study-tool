@@ -13426,6 +13426,32 @@
         if (toast?.dataset.visible !== "true") throw new Error("gone within 2.4 seconds");
       });
 
+      check("a word with a meaning and no translation shows the meaning in its strip", async () => {
+        const was = { ...window.__ssoStudy.settings() };
+        const stub = window.__stubDaemon;
+        window.__stubDaemon = { lookup: () => ({ definitions: [{ partOfSpeech: "adjective", sense: "like a light breeze" }], translation: "" }) };
+        try {
+          await window.__ssoApi.attach({ cues: [{ start: 0, end: 5000, text: "A zephyrine wind." }], label: "EN \u00b7 breeze", fileId: 7002, language: "en", slot: 0 });
+          window.__ssoStudy.updateSettings({ auto: true, rarityRank: 4000, trailOff: [] });
+          await window.__ssoStudy.setEnabled(true);
+          const gloss = () =>
+            [...stripOf(0).querySelectorAll(".sso-trail__word")]
+              .find((n) => n.querySelector(".sso-trail__term")?.textContent === "zephyrine")
+              ?.querySelector(".sso-trail__gloss")?.textContent;
+          const until = performance.now() + 6000;
+          while (gloss() !== "like a light breeze") {
+            if (performance.now() > until) throw new Error(`the strip reads ${JSON.stringify(gloss())}`);
+            video.currentTime = 1;
+            await sleep(200);
+          }
+        } finally {
+          window.__stubDaemon = stub ?? null;
+          window.__ssoStudy.updateSettings({ auto: was.auto, rarityRank: was.rarityRank, trailOff: was.trailOff, studySlots: was.studySlots, enabled: was.enabled });
+          await window.__ssoStudy.setEnabled(was.enabled);
+          await window.__ssoApi.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 1, language: "en", slot: 0 });
+        }
+      });
+
       /* Which case is running, readable from outside.
        *
        * A row is appended only when a case FINISHES, so a run that stops part

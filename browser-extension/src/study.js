@@ -1413,7 +1413,8 @@
     if (!entry) return "";
     if (entry.translation) return entry.translation;
     const first = entry.definitions?.[0];
-    const gloss = typeof first === "string" ? first : first?.text || first?.definition || "";
+    // `sense` is what the daemon and lookup.js both send.
+    const gloss = typeof first === "string" ? first : first?.sense || first?.text || first?.definition || "";
     if (gloss) return gloss.length > 42 ? `${gloss.slice(0, 41)}…` : gloss;
     return NOTHING_FOUND;
   }
