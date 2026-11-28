@@ -10,6 +10,25 @@
     <main>
       <h1>Subtitle Overlay</h1>
 
+      <section class="card" id="howto">
+        <h2>How to use it</h2>
+        <ol class="steps">
+          <li>Open a page with a video and press play.</li>
+          <li>
+            Press <kbd data-command="auto-attach">⌘⇧S</kbd> to find subtitles and put them on,
+            or click <b>CC</b> on the video for the control panel, where you can choose one yourself.
+          </li>
+          <li>
+            If a line comes early or late, drag its map in the panel, or press <b>By ear</b> and
+            pick the line you just heard.
+          </li>
+          <li>
+            Turn on <b>learn</b> on a subtitle in the panel to see its rarer words with their
+            meanings, and save the ones worth keeping.
+          </li>
+        </ol>
+      </section>
+
       <section class="card" id="state">
         <h2>Where subtitles come from</h2>
         <p class="status" id="statusLine">Checking…</p>
@@ -84,7 +103,7 @@
           </table>
         </div>
         <p class="empty" id="cacheEmpty" hidden>
-          Nothing downloaded yet. Press <kbd>⌘⇧S</kbd> on a page with a video.
+          Nothing downloaded yet. Press <kbd data-command="auto-attach">⌘⇧S</kbd> on a page with a video.
         </p>
         <p class="empty" id="cacheNoMatch" hidden>
           Nothing here matches that. Clear the box to see all of them again.
@@ -138,8 +157,8 @@
           </table>
         </div>
         <p class="empty" id="deckEmpty" hidden>
-          Nothing saved yet. Turn study mode on over a film with
-          <kbd>S</kbd>, then press <kbd>D</kbd> to keep a word.
+          Nothing saved yet. Turn on <b>learn</b> on a subtitle in the control panel,
+          then press <b>Save</b> on a word.
         </p>
         <p class="empty" id="deckNoMatch" hidden>
           Nothing here matches that. Clear the box to see all of them again.

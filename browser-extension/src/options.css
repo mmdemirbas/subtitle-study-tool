@@ -61,6 +61,15 @@ h2 {
   box-shadow: var(--shadow);
 }
 
+.steps {
+  margin: 0;
+  padding-left: 18px;
+}
+
+.steps li + li {
+  margin-top: 6px;
+}
+
 .note {
   margin: 0 0 12px;
   color: var(--muted);

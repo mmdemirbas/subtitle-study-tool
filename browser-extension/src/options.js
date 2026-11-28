@@ -475,6 +475,15 @@ el("clearAll").addEventListener("click", async () => {
   await refresh();
 });
 
+/* The binding as it is set, wherever the page names one. It was written in as
+ * ⌘⇧S, which is wrong off a Mac and wrong once rebound. */
+chrome.commands?.getAll().then((commands) => {
+  for (const key of document.querySelectorAll("kbd[data-command]")) {
+    const shortcut = commands.find((command) => command.name === key.dataset.command)?.shortcut;
+    key.textContent = shortcut || "the toolbar button";
+  }
+});
+
 el("cacheSearch").addEventListener("input", drawCache);
 el("deckSearch").addEventListener("input", drawDeck);
 el("deckExportTsv").addEventListener("click", () => exportDeck("tsv"));
