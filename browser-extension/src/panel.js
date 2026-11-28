@@ -2708,17 +2708,8 @@
     offsetReset.textContent = "⌫";
     offsetReset.title = "Back to the file's own timing";
     offsetReset.setAttribute("aria-label", offsetReset.title);
-    offsetReset.addEventListener("click", () => {
-      api.setRate(1, { slot, quiet: true, how: "reset" });
-      // Acts too. A subtitle cut into acts is not back to its own timing.
-      api.setSteps([], { slot });
-      // Read before the move, because the move is what it describes.
-      const carried = api.status().leadSlot === slot;
-      api.setOffset(0, { slot, quiet: true, how: "reset" });
-      sayInPanel(slot, carried
-        ? "Back to the file's own timing, and the other moved with it"
-        : "Back to the file's own timing");
-    });
+    // The same reset as the key, with the same way back; see resetTiming.
+    offsetReset.addEventListener("click", () => api.resetTiming({ slot }));
 
     /* Again and Next are not here any more. They are on the quick row.
      *

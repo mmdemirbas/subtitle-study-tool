@@ -5878,6 +5878,42 @@
     }
   }
 
+  /* Back to the file's own timing: speed, acts and offset together, because a
+   * subtitle that has been stretched or cut into acts is not back until those
+   * go too. With an Undo, because all three can be an evening's work and the
+   * key sits beside the ones that nudge.
+   *
+   * The lead carries the others here too, and it has to: putting the first
+   * subtitle back without moving the second would leave the pair out by however
+   * far the first one travelled. */
+  function resetTiming({ slot = state.keyTrack } = {}) {
+    const track = state.tracks[slot];
+    if (!track?.cues.length) return;
+    const before = state.tracks.map((one) => ({ fileId: one.fileId, rate: one.rate, steps: [...(one.steps || [])], offsetMs: one.offsetMs }));
+    const carried = slot === leadSlot() && attachedTracks().length > 1 && track.offsetMs !== 0;
+    setRate(1, { slot, quiet: true, how: "reset" });
+    setSteps([], { slot });
+    setOffset(0, { slot, quiet: true, how: "reset" });
+    showToast(
+      carried ? "Subtitle back to the file's own timing · the other moved with it" : "Subtitle back to the file's own timing",
+      { slot, action: { label: "Undo", onClick: () => restoreTiming(before) } },
+    );
+  }
+
+  /* Each subtitle to what it was, by itself: nothing carried, and nothing
+   * counted as the reader correcting the file. Only a slot that still holds the
+   * same file. */
+  function restoreTiming(before) {
+    before.forEach((was, slot) => {
+      const track = state.tracks[slot];
+      if (!track?.cues.length || track.fileId !== was.fileId) return;
+      setRate(was.rate, { slot, quiet: true, byHand: false, how: "undo" });
+      setSteps(was.steps, { slot });
+      setOffset(was.offsetMs, { slot, quiet: true, byHand: false, carry: false, how: "undo" });
+      rememberTimingSoon(track);
+    });
+  }
+
   /* Replace this file's per-act offsets, or clear them.
    *
    * Separate from setOffset because the two mean different things and want
@@ -7042,22 +7078,7 @@
     } else if (event.key === "Escape" && seen.placing) {
       api.setPlacing(false);
     } else if (isKey(typed, keys.reset)) {
-      // All three, because a subtitle that has been stretched, or cut into
-      // acts, is not back to the file's own timing until those go too.
-      api.setRate(1, { quiet: true, how: "reset" });
-      api.setSteps([]);
-      /* The lead carries the others here too, and it has to: putting the first
-       * subtitle back on its file's own timing without moving the second one
-       * would leave the pair out by however far the first one travelled. The
-       * second keeps its own distance from the first, which is exactly what
-       * its offset means. */
-      const carried = seen.leadSlot !== null && seen.keyTrack === seen.leadSlot;
-      api.setOffset(0, { quiet: true, how: "reset" });
-      showToast(
-        carried
-          ? "Subtitle back to the file's own timing · the other moved with it"
-          : "Subtitle back to the file's own timing",
-      );
+      api.resetTiming();
     } else if (isKey(typed, keys.toggleOverlay)) {
       api.setVisible(!seen.visible);
       showToast(seen.visible ? "Subtitles hidden" : "Subtitles shown");
@@ -8712,6 +8733,7 @@
    * it is asked, because that is where the document is.
    */
   const FORWARDED = [
+    "resetTiming",
     "attach",
     "detach",
     "startTranslation",
@@ -9133,6 +9155,7 @@
     setOffset,
     setRate,
     setSteps,
+    resetTiming,
     nudge,
     snapTiming,
     anchorChoices,

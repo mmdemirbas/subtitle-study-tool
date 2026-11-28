@@ -13381,6 +13381,30 @@
         }
       });
 
+      check("resetting a subtitle's timing offers the way back", async () => {
+        const api = window.__ssoApi;
+        const track = () => api.status().tracks[0];
+        await api.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 7001, language: "en", slot: 0 });
+        try {
+          api.setRate(1.001, { slot: 0, quiet: true });
+          api.setOffset(1500, { slot: 0, quiet: true });
+          api.resetTiming({ slot: 0 });
+          await sleep(60);
+          if (track().offsetMs !== 0 || track().rate !== 1) throw new Error(`after the reset ${track().offsetMs}ms at ${track().rate}`);
+          const undo = [...document.querySelectorAll("div")]
+            .flatMap((d) => [...(d.shadowRoot?.querySelectorAll("button") || [])])
+            .find((b) => b.textContent === "Undo" && b.checkVisibility());
+          if (!undo) throw new Error("no Undo offered");
+          undo.click();
+          await sleep(60);
+          if (track().offsetMs !== 1500 || track().rate !== 1.001) throw new Error(`after Undo ${track().offsetMs}ms at ${track().rate}`);
+        } finally {
+          api.setRate(1, { slot: 0, quiet: true });
+          api.setOffset(0, { slot: 0, quiet: true });
+          await api.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 1, language: "en", slot: 0 });
+        }
+      });
+
       /* Which case is running, readable from outside.
        *
        * A row is appended only when a case FINISHES, so a run that stops part
