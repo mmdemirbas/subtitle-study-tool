@@ -2489,7 +2489,34 @@
 
     state.settings = next;
     applySettings();
+    ownSettingsWrites.add(stable(state.settings));
+    if (ownSettingsWrites.size > 64) ownSettingsWrites.delete(ownSettingsWrites.values().next().value);
     writeStored({ [SETTINGS_KEY]: state.settings });
+    notify();
+  }
+
+  /* The settings are one object shared by every tab, and each tab read it once.
+   * So a font or a key changed in one never showed in another already open, and
+   * the next drag there wrote its old copy over the change.
+   *
+   * A write of this frame's own comes back through the same event, possibly
+   * after a later one has been made - a box being dragged writes on every
+   * move - and taking it would pull the box back, so those are recognised and
+   * left alone. Keys sorted, because storage returns them in its own order. */
+  const stable = (value) =>
+    JSON.stringify(value, (_, part) =>
+      part && typeof part === "object" && !Array.isArray(part) ? Object.fromEntries(Object.entries(part).sort()) : part);
+  const ownSettingsWrites = new Set();
+  function onSettingsChanged(changes, area) {
+    const saved = area === "local" ? changes?.[SETTINGS_KEY]?.newValue : null;
+    if (!saved) return;
+    const theirs = stable(saved);
+    if (ownSettingsWrites.delete(theirs) || theirs === stable(state.settings)) return;
+    // Echoes still owed are older than this, and one that never came would
+    // otherwise swallow the same value arriving from another tab later.
+    ownSettingsWrites.clear();
+    state.settings = migrate(saved);
+    applySettings();
     notify();
   }
 
@@ -9684,6 +9711,7 @@
 
   loadOverlayStyles();
   loadSettings();
+  chrome.storage.onChanged?.addListener(onSettingsChanged);
   startTicking();
   chrome.storage.local
     .get(["sso:provider", USED_LANGUAGES_KEY])
@@ -9740,6 +9768,7 @@
      * listener below it still attached. */
     try {
       chrome.runtime.onMessage.removeListener(onMessage);
+      chrome.storage.onChanged?.removeListener(onSettingsChanged);
     } catch {
       // Already gone with the context it belonged to.
     }
