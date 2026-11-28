@@ -26,6 +26,15 @@ const call = (op, args = {}) =>
 
 const el = (id) => document.getElementById(id);
 
+/* A call that failed answers with the reason rather than rejecting, and most of
+ * this page read straight past it: "Saved" over a save that had not happened,
+ * "Nothing saved yet" over a deck that could not be read. */
+function failed(result, line) {
+  const why = result?.transportError || result?.error;
+  if (why) el(line).textContent = `That did not work: ${why}`;
+  return Boolean(why);
+}
+
 async function refresh() {
   const status = await call("health");
 
@@ -115,8 +124,9 @@ let cacheEntries = [];
 let cacheDaemonRunning = false;
 
 async function renderCache() {
-  const { entries, daemon_running: daemonRunning, pending_deletions: pending } =
-    await call("cacheList");
+  const listed = await call("cacheList");
+  if (failed(listed, "cacheLine")) return;
+  const { entries, daemon_running: daemonRunning, pending_deletions: pending } = listed;
   cacheEntries = entries || [];
   cacheDaemonRunning = Boolean(daemonRunning);
 
@@ -203,6 +213,10 @@ function drawCache() {
     remove.addEventListener("click", async () => {
       remove.disabled = true;
       const result = await call("cacheDelete", { fileId: entry.file_id });
+      if (failed(result, "cacheResult")) {
+        remove.disabled = false;
+        return;
+      }
       el("cacheResult").textContent = result.everywhere
         ? `Deleted "${name}".`
         : `Deleted "${name}" here. The daemon still has it; it will go on the next sync.`;
@@ -225,7 +239,9 @@ function drawCache() {
 let deckEntries = [];
 
 async function renderDeck() {
-  const { entries } = await call("deckList");
+  const listed = await call("deckList");
+  if (failed(listed, "deckLine")) return;
+  const { entries } = listed;
   /* Through the deck's own reader, so an entry saved when a card carried one
    * paired line and one saved since it carried a list both arrive here in the
    * same shape. Done once on load rather than at each place that reads them. */
@@ -306,7 +322,10 @@ function drawDeck() {
     remove.title = `Forget "${entry.term}"`;
     remove.addEventListener("click", async () => {
       remove.disabled = true;
-      await call("deckRemove", { id: entry.id });
+      if (failed(await call("deckRemove", { id: entry.id }), "deckResult")) {
+        remove.disabled = false;
+        return;
+      }
       el("deckResult").textContent = `Deleted "${entry.term}".`;
       await renderDeck();
     });
@@ -393,12 +412,13 @@ el("save").addEventListener("click", async () => {
     .value.split(",")
     .map((part) => part.trim().toLowerCase())
     .filter(Boolean);
-  await call("settings", {
+  const saved = await call("settings", {
     patch: {
       apiKey: el("apiKey").value.trim(),
       languages: languages.length ? languages : ["en", "tr"],
     },
   });
+  if (failed(saved, "saved")) return;
   el("saved").textContent = "Saved";
   setTimeout(() => (el("saved").textContent = ""), 2000);
   await refresh();
@@ -428,6 +448,7 @@ el("sync").addEventListener("click", async () => {
 
 el("clearSearches").addEventListener("click", async () => {
   const result = await call("cacheClear", { options: { searchesOnly: true } });
+  if (failed(result, "cacheResult")) return;
   el("cacheResult").textContent = `Forgot ${result.searches} cached search(es). Downloads kept.`;
   await renderCache();
 });
@@ -436,7 +457,9 @@ el("clearAll").addEventListener("click", async () => {
   /* The only irreversible thing on this page, and the cost of a mistake is
    * real: re-downloading is metered at ten a day. So it asks, and it says how
    * many rather than "are you sure?". */
-  const { entries } = await call("cacheList");
+  const listed = await call("cacheList");
+  if (failed(listed, "cacheResult")) return;
+  const { entries } = listed;
   if (!entries.length) return;
   const ok = confirm(
     `Delete ${entries.length} downloaded subtitle(s)?\n\n` +
@@ -445,6 +468,7 @@ el("clearAll").addEventListener("click", async () => {
   if (!ok) return;
 
   const result = await call("cacheClear");
+  if (failed(result, "cacheResult")) return;
   el("cacheResult").textContent = result.everywhere
     ? `Deleted ${result.subtitles} subtitle(s) from both stores.`
     : `Deleted ${result.subtitles} here. The daemon is stopped; its copies go on the next sync.`;
@@ -466,7 +490,7 @@ el("deckClear").addEventListener("click", async () => {
       "These cannot be recovered. Export first if you want to keep them.",
   );
   if (!ok) return;
-  await call("deckClear");
+  if (failed(await call("deckClear"), "deckResult")) return;
   el("deckResult").textContent = "Deleted every saved word.";
   await renderDeck();
 });
