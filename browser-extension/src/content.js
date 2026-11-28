@@ -3848,6 +3848,7 @@
     close.type = "button";
     close.textContent = "×";
     close.title = "Close";
+    close.setAttribute("aria-label", "Close");
 
     const body = document.createElement("div");
     body.className = "sso-sheet__body";

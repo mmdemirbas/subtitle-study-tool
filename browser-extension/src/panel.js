@@ -6046,7 +6046,11 @@
   /* The other way the scale can change without the panel moving: the container
    * it is inside is sized against the viewport. reparent no longer re-measures
    * on every call, so this is where a resize is answered. */
-  window.addEventListener("resize", () => { rescale(); clampIntoView(); }, { passive: true });
+  const onViewportResize = () => {
+    rescale();
+    clampIntoView();
+  };
+  window.addEventListener("resize", onViewportResize, { passive: true });
 
   /* applySize is exported for the harness, which measures the sync row at both
    * ends of the width the corner grips allow. Driving the grips with synthetic
@@ -6068,7 +6072,7 @@
     settingsWindow = null;
     styleWindow?.destroy();
     styleWindow = null;
-    window.removeEventListener("resize", clampIntoView);
+    window.removeEventListener("resize", onViewportResize);
     window.removeEventListener("keydown", noteKey, true);
     window.removeEventListener("pointerdown", notePointer, true);
     chrome.storage.onChanged.removeListener(onStorageChanged);
