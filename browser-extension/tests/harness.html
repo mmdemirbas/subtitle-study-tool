@@ -13419,6 +13419,13 @@
         }
       });
 
+      check("a sentence stays up long enough to be read", async () => {
+        window.__ssoApi.showToast("Could not start the translation: the daemon did not answer within 12s.");
+        await sleep(2400);
+        const toast = [...document.querySelectorAll("div")].map((d) => d.shadowRoot?.querySelector(".sso-toast")).find(Boolean);
+        if (toast?.dataset.visible !== "true") throw new Error("gone within 2.4 seconds");
+      });
+
       /* Which case is running, readable from outside.
        *
        * A row is appended only when a case FINISHES, so a run that stops part

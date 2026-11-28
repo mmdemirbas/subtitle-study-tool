@@ -4124,7 +4124,10 @@
       () => {
         toast.dataset.visible = "false";
       },
-      action ? ACTION_TOAST_MS : TOAST_MS,
+      /* As long as it takes to read. A nudge's "+0.10s" and "Could not start
+       * the translation: …" both had 1.6 seconds, which is not a sentence's
+       * worth. */
+      action ? ACTION_TOAST_MS : Math.min(ACTION_TOAST_MS, Math.max(TOAST_MS, String(message).length * 60)),
     );
   }
 
