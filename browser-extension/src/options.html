@@ -23,6 +23,8 @@
           Only needed for the extension to fetch subtitles on its own, when the
           daemon is not running. The daemon keeps its own key in
           <code>subtitle-daemon/config.local.json</code> and does not use this one.
+          A key is free:
+          <a href="https://www.opensubtitles.com/en/consumers" target="_blank" rel="noreferrer">create one on opensubtitles.com</a>.
         </p>
         <label for="apiKey">API key</label>
         <input id="apiKey" type="password" autocomplete="off" spellcheck="false"
@@ -155,11 +157,10 @@
         <h2>Dictionary and translation for study mode</h2>
         <p class="note">
           Both come from the daemon when it is running. Without it the extension
-          can ask <code>api.dictionaryapi.dev</code> for what a word means and
+          asks <code>api.dictionaryapi.dev</code> for what a word means and
           <code>api.mymemory.translated.net</code> for what it is in your other
-          subtitle's language — but only if you allow it here. The extension
-          asks for these two sites only if you turn this on.
-          Marking rare words and saving them with their line work either way.
+          subtitle's language. Marking rare words and saving them with their
+          line work either way.
         </p>
         <p class="status" id="dictLine">—</p>
         <div class="row">

@@ -363,12 +363,17 @@ const DICTIONARY_ORIGINS = {
 
 async function renderDictionary() {
   const granted = await chrome.permissions.contains(DICTIONARY_ORIGINS);
+  /* With access to all sites there is nothing here to grant or take back: the
+   * manifest requires it, these two sites are inside it, and Chrome refuses
+   * to remove them ("You cannot remove required permissions"). The buttons
+   * are for a reader who has narrowed the extension's site access. */
+  const everywhere = await chrome.permissions.contains({ origins: ["<all_urls>"] });
   el("dictLine").textContent = granted
     ? "Allowed. The extension can look words up and translate them on its own when the daemon is stopped."
     : "Not allowed. Definitions and translations need the daemon running.";
   el("dictLine").dataset.kind = granted ? "daemon" : "extension";
   el("dictGrant").hidden = granted;
-  el("dictRevoke").hidden = !granted;
+  el("dictRevoke").hidden = !granted || everywhere;
 }
 
 async function load() {
