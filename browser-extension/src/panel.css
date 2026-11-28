@@ -2149,6 +2149,35 @@ button.sso-result[data-busy="true"] {
   transform: none;
 }
 
+/* The release name has a line to itself, two if it needs them, and the
+ * numbers go under it in their own columns. Sharing one line with three
+ * columns it was cut at "Night.Ferry.2..." on every row alike, which left
+ * nothing to choose by. */
+.sso-result > .sso-result__lang {
+  grid-area: 1 / 1;
+}
+
+.sso-result > .sso-result__name {
+  display: -webkit-box;
+  grid-area: 1 / 2 / 2 / -1;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.sso-result > .sso-result__year {
+  grid-area: 2 / 3;
+}
+
+.sso-result > .sso-result__dl {
+  grid-area: 2 / 4;
+}
+
+.sso-result > .sso-result__words {
+  grid-area: 2 / 5;
+}
+
 .sso-result__lang {
   font-size: 9.5px;
   font-weight: 700;
@@ -2204,7 +2233,7 @@ button.sso-result[data-busy="true"] {
 .sso-result__flags {
   display: flex;
   flex-wrap: wrap;
-  grid-column: 2 / -1;
+  grid-area: 2 / 2;
   gap: 4px;
   margin-top: 3px;
 }

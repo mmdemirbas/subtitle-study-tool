@@ -13234,6 +13234,38 @@
         }
       });
 
+      check("result rows show enough of each release name to tell them apart", async () => {
+        await window.__ssoPanel.show();
+        const host = panelShadow().host;
+        const was = host.getBoundingClientRect().width;
+        const names = ["1080p.WEB-DL.DDP5.1.H.264-FLUX", "2160p.UHD.BluRay.REMUX.HDR-EPSiLON"]
+          .map((tail) => `Night.Ferry.2024.${tail}`);
+        window.__stubDaemon = {
+          pageContext: () => ({}),
+          search: () => ({
+            auto_attach_threshold: 0.75,
+            results: someResults(2).map((r, i) => ({ ...r, release: names[i] })),
+          }),
+        };
+        try {
+          window.__ssoPanel.openFind(0);
+          window.__ssoPanel.applySize(340);
+          await sleep(150);
+          findBox().value = "night ferry";
+          [...findScreen().querySelectorAll("button")].find((b) => b.textContent === "Search").click();
+          await sleep(250);
+          for (const cell of findScreen().querySelectorAll(".sso-result__name")) {
+            if (cell.scrollWidth > cell.clientWidth + 1 || cell.scrollHeight > cell.clientHeight + 1)
+              throw new Error(`"${cell.textContent}" is cut at ${Math.round(cell.clientWidth)}px`);
+          }
+        } finally {
+          window.__stubDaemon = null;
+          findBox().value = "";
+          panelShadow().querySelector(".sso-panel__back").click();
+          window.__ssoPanel.applySize(was);
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by
