@@ -393,6 +393,16 @@
    * setEnabled alone, which was the only door to it while the panel had a
    * separate Study button. Both doors lead to the same room. */
   async function toggleStudySlot(slot) {
+    /* A strip that was put away is brought back before anything is switched
+     * off. The chip still says "learning" then, and a reader pressing it is
+     * looking for the strip they closed: switching study off on that press was
+     * the opposite of what the box's own message had promised. */
+    if (isStudied(slot) && closedTrails().includes(slot)) {
+      updateSettings({ trailOff: closedTrails().filter((each) => each !== slot) });
+      await syncPresence();
+      restoreTrail(slot);
+      return settings;
+    }
     const on = !isStudied(slot);
     const next = on
       ? [...studiedSlots(), slot].sort((a, b) => a - b)
@@ -1436,6 +1446,18 @@
     }
     trail.words = [];
     if (trail.root?.isConnected) api.stripCount?.(trail.slot);
+  }
+
+  /* The words a strip held when it was put away, back in the order they came.
+   * Without them the strip stays empty, and so unseen, until the next rare
+   * word, which reads as a press that did nothing. */
+  function restoreTrail(slot) {
+    const recent = cards.filter((card) => card.slot === slot).slice(0, TRAIL_KEEP).reverse();
+    for (const card of recent) {
+      pushToTrail(card);
+      drawChip(card);
+    }
+    if (!recent.length) api.showToast?.("The strip comes back with the next rare word");
   }
 
   /* Put one subtitle's strip away. The × on the box calls this; the box itself

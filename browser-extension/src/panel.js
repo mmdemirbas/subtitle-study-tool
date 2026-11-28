@@ -5434,7 +5434,10 @@
        * subtitle is the one being learnt. All that is left is study.js having
        * loaded at all - with no study there is nothing to switch. */
       card.learnChip.hidden = !study;
-      card.learnChip.title = learning
+      const stripAway = learning && Boolean(study?.trailOff?.includes(slot));
+      card.learnChip.title = stripAway
+        ? "Its strip of words is put away - click to bring it back"
+        : learning
         ? "Study is marking the rare words in this subtitle — click to stop"
         : study?.enabled
           ? "Click to study this subtitle too"

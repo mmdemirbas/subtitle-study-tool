@@ -12975,6 +12975,32 @@
         }
       });
 
+      check("the learn chip brings a closed word strip back before it stops anything", async () => {
+        /* The strip's box was closed, the chip went on reading "learning", and
+         * pressing it switched study off for that subtitle. */
+        let was = null;
+        try {
+          was = await studyWithAWord();
+          await window.__ssoPanel.show();
+          window.__ssoStudy.updateSettings({ trailOff: [0] });
+          await sleep(200);
+          const chip = () => [...panelShadow().querySelectorAll(".sso-track__learn")][0];
+          if (!/bring it back/.test(chip().title)) throw new Error(`the chip says "${chip().title}"`);
+          chip().click();
+          await sleep(300);
+          const now = window.__ssoStudy.settings();
+          if (!now.studySlots.includes(0)) throw new Error("the press switched study off");
+          if (now.trailOff.includes(0)) throw new Error("the strip is still put away");
+          if (!stripOf(0).querySelector(".sso-trail__word")) throw new Error("the strip came back empty");
+          chip().click();
+          await sleep(300);
+          if (window.__ssoStudy.settings().studySlots.includes(0))
+            throw new Error("a second press did not switch study off");
+        } finally {
+          if (was) await putStudyBack(was);
+        }
+      });
+
       // --- run ------------------------------------------------------------
       /* An error nobody caught is a failure even when every assertion holds.
        * Rejected promises count too: most of this code reports failure by
