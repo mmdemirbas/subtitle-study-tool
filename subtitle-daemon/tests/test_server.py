@@ -15,6 +15,7 @@ import base64
 import http.client as http_client
 import json
 import threading
+import time
 import urllib.error
 import urllib.request
 from collections.abc import Iterator
@@ -143,8 +144,13 @@ class _InstantTranslator:
 
 
 @pytest.fixture
-def http(service: tuple[server_module.Service, StubClient]) -> Iterator[tuple[str, StubClient]]:
+def http(
+    service: tuple[server_module.Service, StubClient], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> Iterator[tuple[str, StubClient]]:
     svc, stub = service
+    # A slow request is written to the running log, and on a loaded machine a
+    # test's request is slow. Never into the reader's own logs.
+    monkeypatch.setattr(server_module, "LOG_DIR", tmp_path / "logs")
 
     class Handler(server_module._Handler):
         pass
@@ -1443,3 +1449,26 @@ def test_health_names_the_translation_model(http) -> None:
     assert payload["translate_model"] == "stub-model"
     assert payload["translating"] == 0
     assert payload["translate_seconds_per_cue"] == translate_jobs.SECONDS_PER_CUE, "the bake-off's rate before any job has run"
+
+
+def test_a_slow_answer_from_the_disk_is_written_into_the_running_log(
+    http: tuple[str, StubClient], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base, _ = http
+    logs = tmp_path / "slow"
+    monkeypatch.setattr(server_module, "LOG_DIR", logs)
+    _get(base, "/health")
+    assert not logs.exists()
+
+    monkeypatch.setattr(server_module, "SLOW_LOCAL_MS", 0)
+    _get(base, "/health")
+    _get(base, "/search?query=Anything")
+    # Written after the answer has gone, so wait for it.
+    stop = time.monotonic() + 3
+    while not list(logs.glob("*.jsonl")) and time.monotonic() < stop:
+        time.sleep(0.01)
+    time.sleep(0.05)
+    entries = [json.loads(line) for path in logs.glob("*.jsonl") for line in path.read_text().splitlines()]
+    # A search waits on OpenSubtitles, so its time says nothing about this side.
+    assert [(e["kind"], e["request"]) for e in entries] == [("daemonSlow", "GET /health")]
+

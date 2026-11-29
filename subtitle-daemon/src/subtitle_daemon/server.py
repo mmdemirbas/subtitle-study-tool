@@ -78,6 +78,13 @@ MAX_LOG_BODY_BYTES = 64 * 1024 * 1024
 # line for every search.
 SLOW_SEARCH_MS = 5000
 
+# Requests answered from this disk alone. One over a second is the daemon being
+# slow, which nothing could tell apart from the browser being slow: on
+# 2026-11-29 the extension's probe of /health, which gives up after three
+# seconds, came back after 29.7. So each is written into the running log.
+LOCAL_PATHS = ("/health", "/cached", "/log")
+SLOW_LOCAL_MS = 1000
+
 _BODY_CEILINGS = {
     "/log": MAX_LOG_BODY_BYTES,
     "/cached": MAX_IMPORT_BODY_BYTES,
@@ -1213,6 +1220,19 @@ class _Handler(BaseHTTPRequestHandler):
         else:
             self._send(HTTPStatus.NOT_FOUND, {"error": "no such endpoint"})
 
+    def parse_request(self) -> bool:
+        self._started = time.monotonic()
+        return super().parse_request()
+
+    def _note_slow(self) -> None:
+        took = round((time.monotonic() - self._started) * 1000)
+        path = urlparse(self.path).path
+        if took < SLOW_LOCAL_MS or not path.startswith(LOCAL_PATHS):
+            return
+        at = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        entry = {"at": at, "kind": "daemonSlow", "request": f"{self.command} {path}", "ms": took}
+        self.service.append_log({"entries": [entry]})
+
     def log_message(self, fmt: str, *args: Any) -> None:
         # Route through logging instead of BaseHTTPRequestHandler's stderr writes.
         logger.debug("%s - %s", self.address_string(), fmt % args)
@@ -1240,6 +1260,7 @@ class _Handler(BaseHTTPRequestHandler):
         self._cors_headers(self.headers.get("Origin"))
         self.end_headers()
         self.wfile.write(raw)
+        self._note_slow()
 
 
 def _type_agreement(feature: Any, *, want_series: bool) -> int:
