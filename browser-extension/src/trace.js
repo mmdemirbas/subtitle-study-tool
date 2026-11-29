@@ -100,6 +100,12 @@ let flushDue = Infinity;
 let daemonSeen = true;
 let retryAt = 0;
 
+/* Every line goes through one queue and a send is in it, so a POST the daemon
+ * accepted and never answered held every later line behind it until the worker
+ * died. A piece is at most 256KB; one that takes this long is not landing. If
+ * it did land, the next send writes those lines a second time. */
+const POST_LIMIT_MS = 15000;
+
 function inTurn(work) {
   const done = queue.then(work, work);
   queue = done.then(
@@ -349,6 +355,7 @@ async function toDaemon(log) {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: text,
+      signal: AbortSignal.timeout(POST_LIMIT_MS),
     });
     if (!answer.ok) {
       letGo(answer);

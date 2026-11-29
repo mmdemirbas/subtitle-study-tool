@@ -3027,6 +3027,28 @@ Short stamp
   }
 }
 
+/* The log's send has a limit, and nothing queues behind it for ever. */
+{
+  const trace = await import("../src/trace.js");
+  const stubbed = globalThis.fetch;
+  const realTimeout = AbortSignal.timeout;
+  AbortSignal.timeout = () => realTimeout.call(AbortSignal, 50);
+  const awake = setInterval(() => {}, 1000);
+  try {
+    globalThis.fetch = async (url, options) =>
+      String(url).includes("/log")
+        ? new Promise((_resolve, reject) => options?.signal?.addEventListener("abort", () => reject(options.signal.reason)))
+        : stubbed(url, options);
+    await trace.record("panel", { open: true });
+    const answer = await Promise.race([trace.flush(), new Promise((r) => setTimeout(() => r("hung"), 2000))]);
+    t("a send the daemon never answers is given up on", answer !== "hung" && answer.held > 0, JSON.stringify(answer));
+  } finally {
+    clearInterval(awake);
+    globalThis.fetch = stubbed;
+    AbortSignal.timeout = realTimeout;
+  }
+}
+
 for (const r of results) console.log(r.ok ? "PASS" : "FAIL", "-", r.name, r.ok ? "" : `→ ${r.detail}`);
 
 console.log(`\n${results.filter((r) => r.ok).length}/${results.length} passed`);
