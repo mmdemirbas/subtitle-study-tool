@@ -2432,6 +2432,38 @@ Short stamp
     pageSubtitlesReply = () => null;
   }
 
+  /* A page this computer serves is mostly the reader's own tools. One with a
+   * preview video and the heading "Onay bekleyenler 4" was searched for, and
+   * asked to have a subtitle picked, 16 times from 11-21 to 11-29. */
+  {
+    const was = { tabUrl, tabStatusReply, sites: store["sso:autoSites"], daemonAnswers };
+    tabUrl = "http://127.0.0.1:5410/approvals";
+    store["sso:autoSites"] = { "http://127.0.0.1:5410": true };
+    tabStatusReply = { ok: true, hasVideo: true, attached: false, seconds: 1500 };
+    const searches = [];
+    daemonAnswers = (url) => {
+      if (url.endsWith("/health")) return { default_languages: ["en"] };
+      if (url.includes("/search")) {
+        searches.push(url);
+        return { used: { query: "Onay bekleyenler" }, results: [] };
+      }
+      return null;
+    };
+    const watching = { tab: { ...TAB, url: tabUrl } };
+    sentToTab.length = 0;
+    await ask({ type: "sso:programme", mark: "1500|Onay bekleyenler" }, watching);
+    t("a page on this computer that names no film is not searched for, and nothing is said",
+      searches.length === 0 && !toasts().some((m) => /Looking for|matched|panel|not searched/i.test(m)),
+      JSON.stringify({ searches: searches.length, said: toasts() }));
+    sentToTab.length = 0;
+    await ask({ type: "sso:command", command: "auto-attach" }, watching);
+    t("and a press there still searches", searches.length >= 1, JSON.stringify({ searches: searches.length, said: toasts() }));
+    tabUrl = was.tabUrl;
+    tabStatusReply = was.tabStatusReply;
+    store["sso:autoSites"] = was.sites;
+    daemonAnswers = was.daemonAnswers;
+  }
+
   /* A <track> the document carries, the standard way. The catalogue app's
    * URL has no extension, so the bytes say which of the three it is; and its
    * cues are on the element's clock, which is the film's less the offset the

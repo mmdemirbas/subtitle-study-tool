@@ -826,8 +826,8 @@ something the worker's plain GET did not send. A tabii `pageFetch` refusing
   `pageFetch` line with the cue count or the HTTP status; YouTube answers 429
   to translations it is limiting.
 - **No automatic search on sites of their users' own videos**
-  (`USER_VIDEO_HOSTS` in `background.js`) unless the page states a film or an
-  episode. From the log of 2026-11-11 to 11-28: 110 "could not find the other
+  (`USER_VIDEO_HOSTS` in `background.js`), or on pages this computer serves
+  (`LOOPBACK_HOSTS`), unless the page states a film or an episode. From the log of 2026-11-11 to 11-28: 110 "could not find the other
   language" messages on YouTube alone, for reviews and talks. A press still
   searches, and "Looking for subtitles…" is said only when something is about
   to be searched.

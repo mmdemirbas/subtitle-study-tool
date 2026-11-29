@@ -981,10 +981,14 @@ async function planAutoAttach(tab, frameId, { unsearched = "", automatic = false
   const context = await step("context", () => pageContextForTab(tab, frameId));
   const { title, year, season, episode, imdbId, altTitles } = context;
 
-  /* On a site of its users' own videos, nothing is searched for unless the
-   * page says it is a film or an episode; see USER_VIDEO_HOSTS. */
-  if (automatic && !unsearched && USER_VIDEO_HOSTS.test(context?.host || "") && !statesProgramme(context)) {
-    unsearched = NOT_SEARCHED_SITE;
+  /* On a site of its users' own videos, or a page this computer serves,
+   * nothing is searched for unless the page says it is a film or an episode;
+   * see USER_VIDEO_HOSTS and LOOPBACK_HOSTS. */
+  if (automatic && !unsearched && !statesProgramme(context)) {
+    const host = context?.host || "";
+    if (USER_VIDEO_HOSTS.test(host)) unsearched = NOT_SEARCHED_SITE;
+    // schema.org counts here: a tool does not describe itself to search engines.
+    else if (LOOPBACK_HOSTS.test(host) && !/^json-ld/.test(context?.titleSource || "")) unsearched = NOT_SEARCHED_LOCAL;
   }
 
   /* What the page's own player was handed comes before any of that.
@@ -1631,7 +1635,8 @@ const tooLong = (result, subtitle, filmSeconds) =>
 const NOT_SEARCHED_SHORT = "not searched for - the programme is shorter than ten minutes";
 const NOT_SEARCHED_FRONT = "not searched for - a preview on the site's front page";
 const NOT_SEARCHED_SITE = "not searched for - OpenSubtitles has films and series, not this site's videos";
-const NOT_SEARCHED = [NOT_SEARCHED_SHORT, NOT_SEARCHED_FRONT, NOT_SEARCHED_SITE];
+const NOT_SEARCHED_LOCAL = "not searched for - a page on this computer that names no film";
+const NOT_SEARCHED = [NOT_SEARCHED_SHORT, NOT_SEARCHED_FRONT, NOT_SEARCHED_SITE, NOT_SEARCHED_LOCAL];
 
 /* Sites whose videos are their users' own. A title there is a video's title,
  * not a film's, and OpenSubtitles holds films and series, so a search of it
@@ -1641,6 +1646,14 @@ const NOT_SEARCHED = [NOT_SEARCHED_SHORT, NOT_SEARCHED_FRONT, NOT_SEARCHED_SITE]
  * Studio and Drive pages were searched by their headings. A page there that
  * states a film or an episode is still searched, and a press always searches. */
 const USER_VIDEO_HOSTS = /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com|instagram\.com|tiktok\.com|x\.com|twitter\.com|facebook\.com|linkedin\.com|reddit\.com|pinterest\.[a-z.]+|loom\.com|vimeo\.com|drive\.google\.com|docs\.google\.com)$/;
+
+/* Pages this computer serves are mostly the reader's own tools, where a
+ * preview video makes the heading look like a title. In the running log from
+ * 11-21 to 11-29, 29 automatic plans on 127.0.0.1 read an h1, and 16 of them
+ * ended asking the reader to pick a subtitle for "Onay bekleyenler". A local
+ * player that says what it plays, in its announcement or in schema.org, is
+ * searched as before: the catalogue app announces every film. */
+const LOOPBACK_HOSTS = /^(localhost|127(\.\d+){3}|\[::1\])$|\.localhost$/;
 
 const statesProgramme = (context) =>
   Boolean(context?.announced || context?.imdbId || context?.season != null || context?.episode != null);

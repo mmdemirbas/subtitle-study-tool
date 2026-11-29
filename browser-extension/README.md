@@ -278,7 +278,8 @@ yet confirmed on a live playback. Elsewhere the other is searched for as
 before, refused for the same reasons an ordinary attach would refuse it. Nothing
 is searched by itself on sites whose videos are their users' own (YouTube,
 Instagram, TikTok, X, Drive and the like): OpenSubtitles holds films and
-series. A press of the shortcut searches anywhere. A `[CC]` track is offered by name and never
+series. Nor on pages your own computer serves, unless they say what they play.
+A press of the shortcut searches anywhere. A `[CC]` track is offered by name and never
 picked first; a forced-narrative track - the lines spoken in another language,
 translated - is offered as *foreign parts* and never picked at all.
 
