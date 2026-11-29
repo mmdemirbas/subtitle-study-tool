@@ -93,6 +93,11 @@ const ctx = await chromium.launchPersistentContext(profile, {
 try {
   const sw = ctx.serviceWorkers()[0] || (await ctx.waitForEvent("serviceworker", { timeout: 15000 }));
   const page = ctx.pages()[0] || (await ctx.newPage());
+  /* A reader's player is in the tab in front, and the window's first tab is not
+   * necessarily that until it is asked for: on Chromium 159 it refused the
+   * player's own requestFullscreen with "not granted", with the extension or
+   * without it, and granted it after this. Chromium 151 granted it either way. */
+  await page.bringToFront();
 
   /* Every frame's own account of itself, gathered through the worker. The
    * content scripts are in the isolated world, so nothing the page evaluates
@@ -577,7 +582,10 @@ try {
     const go = document.createElement("button");
     go.id = "sso-test-fs";
     go.style.cssText = "position:fixed;left:2px;top:2px;z-index:9";
-    go.addEventListener("click", () => document.getElementById("v").parentElement.requestFullscreen?.());
+    /* Kept, so that a browser refusing the page's own request is not read as
+     * the extension having taken the session away. */
+    go.addEventListener("click", () => document.getElementById("v").parentElement.requestFullscreen?.()
+      .catch((error) => { window.__ssoRefused = error.message; }));
     document.body.appendChild(go);
   });
   await film.click("#sso-test-fs");
@@ -589,9 +597,10 @@ try {
       ? `${document.fullscreenElement.tagName}${document.fullscreenElement.id ? "#" + document.fullscreenElement.id : ""}`
       : "none",
   );
+  const refused = await film.evaluate(() => window.__ssoRefused ?? "");
   t("the site keeps the fullscreen session it asked for",
     heldBy === "IFRAME#player",
-    `the top document's fullscreen element is ${heldBy}`);
+    `the top document's fullscreen element is ${heldBy}${refused ? `; the browser refused the request: ${refused}` : ""}`);
 
   /* Every surface in every frame, so "is there a way in" is asked of the page
    * rather than of a frame chosen in advance. */
