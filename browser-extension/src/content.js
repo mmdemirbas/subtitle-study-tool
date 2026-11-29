@@ -1396,6 +1396,29 @@
       });
   }
 
+  /* YouTube gives a caption file only to a request with its player's token,
+   * which the player makes when it shows captions. The worker asks for that
+   * after an empty answer; the ear does it. See prime in sites/youtube.js. */
+  const PRIME_ANSWER_MS = 6000;
+  let primeAnswered = null;
+  let primePending = null;
+  function primeCaptions() {
+    const video = pageSubtitles?.titleId;
+    if (!video) return Promise.resolve(false);
+    primePending ||= new Promise((resolve) => {
+      const done = (ok) => {
+        clearTimeout(timer);
+        primeAnswered = null;
+        primePending = null;
+        resolve(ok);
+      };
+      const timer = setTimeout(() => done(false), PRIME_ANSWER_MS);
+      primeAnswered = (data) => data.video === video && done(Boolean(data.ok));
+      window.postMessage({ source: PAGE_SUBTITLE_SOURCE, type: "prime", video }, "*");
+    });
+    return primePending;
+  }
+
   function onPageSubtitles(event) {
     if (event.source !== window || event.origin !== location.origin) return;
     const data = event.data;
@@ -1410,6 +1433,10 @@
         page: data.page && typeof data.page === "object" ? data.page : {},
         totals: data.totals && typeof data.totals === "object" ? data.totals : {},
       });
+      return;
+    }
+    if (data.type === "primed") {
+      primeAnswered?.(data);
       return;
     }
     if (data.type !== "tracks") return;
@@ -9035,6 +9062,10 @@
         wantTranslations(message.languages);
         sendResponse(ownTracks({ withUrls: true }));
         return false;
+
+      case "sso:primeCaptions":
+        primeCaptions().then((ok) => sendResponse({ ok }));
+        return true;
 
       case "sso:attach":
         if (!hasPlayableVideo()) {

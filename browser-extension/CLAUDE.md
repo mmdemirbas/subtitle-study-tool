@@ -653,8 +653,11 @@ captionTracks`, and asks each `baseUrl` for `fmt=vtt`. A `baseUrl` with
 proof-of-origin token (`pot`, `potc=1`, `c=WEB`, made by BotGuard in the
 page), so the ear overhears the player's own `/api/timedtext` requests, takes
 the three parameters off the first that has them, and posts every track's
-URL with them on; before that, `page.js` turns the empty answer into "turn
-the player's own captions on once". `src/sites/netflix.js` wraps `JSON.parse`, because the manifest arrives
+URL with them on. Without one the file comes back empty, and the worker then
+asks the player once to show captions (`sso:primeCaptions`, `prime` in the
+ear): toggled on until the player's request goes by and off again, the caption
+box hidden and the viewer's stored choice put back. Only when that fails does
+`page.js`'s "turn the player's own captions on once" reach the reader. `src/sites/netflix.js` wraps `JSON.parse`, because the manifest arrives
 inside an MSL envelope and is decrypted by the player before it is parsed -
 no fetch wrap sees it. A manifest is recognised by `result.movieId` beside
 `result.timedtexttracks` (older `textTracks`); a track's file is

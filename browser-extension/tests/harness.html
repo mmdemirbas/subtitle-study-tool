@@ -13404,6 +13404,57 @@
       });
       window.addEventListener("unhandledrejection", (e) => loose.push(String(e.reason?.message ?? e.reason)));
 
+      check("a YouTube player with captions off is asked for them once, and left as it was", async () => {
+        const video = "primeMe0001";
+        const flexy = document.createElement("ytd-watch-flexy");
+        flexy.setAttribute("video-id", video);
+        const player = document.createElement("div");
+        player.className = "html5-video-player";
+        let on = false;
+        let toggles = 0;
+        player.getVideoData = () => ({ video_id: video });
+        player.isSubtitlesOn = () => on;
+        player.toggleSubtitles = () => {
+          on = !on;
+          toggles += 1;
+          localStorage.setItem("yt-player-sticky-caption", JSON.stringify({ data: String(on) }));
+          if (!on) return;
+          setTimeout(() => {
+            const xhr = new XMLHttpRequest();
+            xhr.open("GET", `../tests/fixtures/youtube/api/timedtext?v=${video}&lang=en&fmt=vtt&pot=PRIMED&potc=1&c=WEB`);
+            xhr.send();
+          }, 100);
+        };
+        const before = '{"data":"false"}';
+        localStorage.setItem("yt-player-sticky-caption", before);
+        document.body.append(flexy, player);
+        const listen = (message) => new Promise((resolve) => {
+          for (const listener of window.__listeners) listener(message, {}, resolve);
+        });
+        try {
+          window.ytInitialPlayerResponse = {
+            videoDetails: { videoId: video },
+            captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: "/api/timedtext?v=primeMe0001&exp=xpe", languageCode: "en", name: { simpleText: "English" } }] } },
+          };
+          const own = () => window.__ssoApi.status().own;
+          for (let i = 0; i < 80 && own()?.titleId !== video; i++) await sleep(25);
+          if (own()?.titleId !== video) throw new Error(`never listed: ${JSON.stringify(own())}`);
+          const answer = await Promise.race([listen({ type: "sso:primeCaptions" }), sleep(8000)]);
+          if (!answer?.ok) throw new Error(`answered ${JSON.stringify(answer)}`);
+          if (on || toggles !== 2) throw new Error(`captions left ${on ? "on" : "off"} after ${toggles} toggles`);
+          if (localStorage.getItem("yt-player-sticky-caption") !== before) throw new Error(`the stored choice reads ${localStorage.getItem("yt-player-sticky-caption")}`);
+          if (document.querySelector("style[data-sso-priming]")) throw new Error("the caption box is still hidden");
+          const listed = await listen({ type: "sso:pageSubtitles" });
+          if (!/[?&]pot=PRIMED/.test(listed.tracks[0].url)) throw new Error(`the track reads ${listed.tracks[0].url}`);
+        } finally {
+          flexy.remove();
+          player.remove();
+          delete window.ytInitialPlayerResponse;
+          localStorage.removeItem("yt-player-sticky-caption");
+          await pageCarriesNothing();
+        }
+      });
+
       check("a subtitle being made is not put back once the reader takes it off", async () => {
         /* The follower used to attach its file into the slot it began in
          * whatever had happened there since - taken off, swapped, or the next

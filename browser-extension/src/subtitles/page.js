@@ -177,7 +177,7 @@ async function readTrack(track) {
      * it, the answer is the same for every programme on the site; see
      * sayForSite in background.js. */
     if (/[?&]pot=/.test(track.url)) throw new Error("YouTube sent an empty caption file even with the player's own token - pick a subtitle in the panel instead");
-    throw Object.assign(new Error("The page sent an empty file - turn the player's own captions on once, then try again"), { sameForSite: true });
+    throw Object.assign(new Error("The page sent an empty file - turn the player's own captions on once, then try again"), { sameForSite: true, needsToken: true });
   }
   return { cues: readText(text, format), note };
 }

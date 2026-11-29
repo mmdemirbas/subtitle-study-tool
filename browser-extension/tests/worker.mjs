@@ -2315,6 +2315,25 @@ Short stamp
   const empty = await ask({ type: "sso:daemon", op: "fetch", args: { fileId: "page:x:en:subtitle" } }, sender);
   t("an empty answer says what to do about it rather than 'no lines'",
     /turn the player's own captions on/.test(empty?.error || ""), JSON.stringify(empty));
+  /* With captions off there is no token. The player is asked once to make
+   * one, and the file is asked for again with it. */
+  {
+    const bare = "https://www.youtube.com/api/timedtext?v=x&fmt=vtt";
+    const withToken = `${bare}&pot=new&potc=1&c=WEB`;
+    pageFiles = { [bare]: "", [withToken]: "WEBVTT\n\n00:00:01.000 --> 00:00:02.000\nHello\n" };
+    pageSubtitlesReply = () => ({ site: "YouTube", titleId: "x", tracks: [{ ...track("en", "subtitle", sentToTab.some((m) => m.type === "sso:primeCaptions") ? withToken : bare), id: "page:x:en:subtitle", format: "vtt" }] });
+    sentToTab.length = 0;
+    const got = await ask({ type: "sso:daemon", op: "fetch", args: { fileId: "page:x:en:subtitle" } }, sender);
+    t("a file refused for want of a token is asked for again after the player made one",
+      got?.cues?.[0]?.text === "Hello" && sentToTab.filter((m) => m.type === "sso:primeCaptions").length === 1, JSON.stringify(got));
+    pageFiles = { [bare]: "" };
+    pageSubtitlesReply = () => ({ site: "YouTube", titleId: "x", tracks: [{ ...track("en", "subtitle", bare), id: "page:x:en:subtitle", format: "vtt" }] });
+    sentToTab.length = 0;
+    const still = await ask({ type: "sso:daemon", op: "fetch", args: { fileId: "page:x:en:subtitle" } }, sender);
+    t("and asked for only once when the player still has none",
+      /turn the player's own captions on/.test(still?.error || "") && sentToTab.filter((m) => m.type === "sso:primeCaptions").length === 1, JSON.stringify(still));
+    pageFiles = { [bare]: "" };
+  }
   /* Asked for with the player's token, the captions are already on, and
    * telling the reader to turn them on is wrong: 14 of the 134 in the log. */
   pageFiles = { "https://www.youtube.com/api/timedtext?v=x&fmt=vtt&pot=abc&potc=1&c=WEB": "" };

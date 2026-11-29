@@ -272,7 +272,9 @@ is verified on - its `<track>` per sidecar and embedded subtitle, served as
 WebVTT from `/subtitle?path=...`, with no change on the app's side.
 
 Where the page carries only one of your two languages, that one comes from the
-page. On YouTube the other is YouTube's own automatic translation of it, in the
+page. YouTube gives its captions only to a player that has shown them, so on a
+video watched with captions off the extension has the player show them for a
+moment, hidden, and puts your caption setting back. On YouTube the other is YouTube's own automatic translation of it, in the
 same times, offered as *auto-translated* - read from YouTube's player and not
 yet confirmed on a live playback. Elsewhere the other is searched for as
 before, refused for the same reasons an ordinary attach would refuse it. Nothing

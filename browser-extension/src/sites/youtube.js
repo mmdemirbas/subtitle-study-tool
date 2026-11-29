@@ -30,8 +30,9 @@
  * translate it (`isTranslatable`) and the response names the languages it
  * translates into (`translationLanguages`); both are posted, and content.js
  * offers a translation for a language of the reader's that the video has no
- * track in. Nothing rewrites the player's own requests. The URLs are never
- * written anywhere.
+ * track in. Nothing rewrites the player's own requests. When a file came back
+ * empty for want of a token, the player is asked once to show captions; see
+ * prime below. The URLs are never written anywhere.
  *
  * The token belongs to a video (yt-dlp, `youtube/pot/utils.py`, read
  * 2026-11-28: a subtitle token is bound to the video id), so it is kept by
@@ -198,8 +199,63 @@
     show();
   }, 1000);
 
+  /* Captions off, the player makes no caption request and so no token, and the
+   * file came back empty: 416 times in the running log to 2026-11-29, the most
+   * common failure on YouTube. Asked by the worker after such an answer: turn
+   * the player's captions on until its request goes by, then off again, with
+   * the player's caption box hidden meanwhile and the viewer's stored caption
+   * choice put back. Measured signed out on 2026-11-29 with captions off: the
+   * request carried a token and the choice was still off after a reload. */
+  const PRIME_LIMIT_MS = 4000;
+  const captionChoices = () =>
+    Object.fromEntries(Object.keys(localStorage).filter((key) => /caption/i.test(key)).map((key) => [key, localStorage.getItem(key)]));
+  const restoreChoices = (saved) => {
+    for (const key of Object.keys(captionChoices())) if (!(key in saved)) localStorage.removeItem(key);
+    for (const [key, value] of Object.entries(saved)) localStorage.setItem(key, value);
+  };
+  const playerFor = (video) =>
+    [...document.querySelectorAll(".html5-video-player")].find(
+      (player) =>
+        typeof player.toggleSubtitles === "function" &&
+        typeof player.isSubtitlesOn === "function" &&
+        player.getVideoData?.()?.video_id === video,
+    );
+
+  const prime = async (video) => {
+    const player = playerFor(video);
+    // Captions already on means the player has asked, or will by itself.
+    if (proofs.has(video) || !player || player.isSubtitlesOn()) return proofs.has(video);
+    const saved = captionChoices();
+    const hidden = document.createElement("style");
+    hidden.dataset.ssoPriming = "";
+    hidden.textContent = ".ytp-caption-window-container { visibility: hidden !important }";
+    document.documentElement.append(hidden);
+    try {
+      player.toggleSubtitles();
+      for (let waited = 0; !proofs.has(video) && waited < PRIME_LIMIT_MS; waited += 100) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+    } finally {
+      if (player.isSubtitlesOn()) player.toggleSubtitles();
+      restoreChoices(saved);
+      hidden.remove();
+    }
+    return proofs.has(video);
+  };
+
+  let priming = null;
   window.addEventListener("message", (event) => {
-    if (event.source !== window || event.data?.source !== MARK || event.data.type !== "ask") return;
+    if (event.source !== window || event.data?.source !== MARK) return;
+    if (event.data.type === "prime") {
+      const video = String(event.data.video || "");
+      // Two tracks fetched at once ask twice; one toggle answers both.
+      priming ||= prime(video).catch(() => false).finally(() => {
+        priming = null;
+      });
+      priming.then((ok) => post({ type: "primed", video, ok }));
+      return;
+    }
+    if (event.data.type !== "ask") return;
     shown = "";
     show();
   });

@@ -1077,7 +1077,7 @@ async function planAutoAttach(tab, frameId, { unsearched = "", automatic = false
  * plan: it is signed, it expires, and the content script is the only place it
  * is held. No allowance is spent - this is the page's own CDN, not
  * OpenSubtitles - so nothing here reports one. */
-async function fetchPageSubtitle(tabId, frameId, fileId) {
+async function fetchPageSubtitle(tabId, frameId, fileId, { primed = false } = {}) {
   // A translation is listed for the languages asked about; see translatedTracks.
   const translatedInto = /:([a-z]{2,3}):translated$/.exec(fileId)?.[1];
   const own = tabId != null ? await send(tabId, frameId, { type: "sso:pageSubtitles", languages: translatedInto ? [translatedInto] : [] }) : null;
@@ -1087,7 +1087,12 @@ async function fetchPageSubtitle(tabId, frameId, fileId) {
   try {
     read = await readPageTrack(track);
   } catch (error) {
-    trace.record("pageFetch", { fileId, format: track.format || "ttml", error: String(error?.message || error) });
+    trace.record("pageFetch", { fileId, format: track.format || "ttml", error: String(error?.message || error), primed });
+    /* A YouTube video watched with captions off has made no token yet; its
+     * player can be asked to, once. See prime in sites/youtube.js. */
+    if (error?.needsToken && !primed && (await send(tabId, frameId, { type: "sso:primeCaptions" }))?.ok) {
+      return fetchPageSubtitle(tabId, frameId, fileId, { primed: true });
+    }
     return { error: String(error?.message || error), sameForSite: Boolean(error?.sameForSite) };
   }
   const rendered = toJson(read.cues);
