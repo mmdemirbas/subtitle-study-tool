@@ -1472,3 +1472,20 @@ def test_a_slow_answer_from_the_disk_is_written_into_the_running_log(
     # A search waits on OpenSubtitles, so its time says nothing about this side.
     assert [(e["kind"], e["request"]) for e in entries] == [("daemonSlow", "GET /health")]
 
+
+def test_a_title_looked_up_this_week_is_not_looked_up_again(http) -> None:
+    base, stub = http
+    stub.feature_list = [Feature("0113277", "Heat", 1995, "Movie", 900, {"en": 900})]
+    _get(base, "/search?title=Heat+1995&languages=en")
+    _get(base, "/search?title=Heat+1995&languages=tr")
+    assert stub.searches == 2
+    assert stub.feature_lookups == 1
+
+
+def test_a_title_the_index_did_not_hold_is_asked_about_again(http) -> None:
+    base, stub = http
+    stub.feature_list = []
+    _get(base, "/search?title=Brand+New+Film&languages=en")
+    _get(base, "/search?title=Brand+New+Film&languages=tr")
+    assert stub.feature_lookups == 2
+

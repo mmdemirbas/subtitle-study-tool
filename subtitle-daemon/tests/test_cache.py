@@ -6,8 +6,10 @@ tests are mostly about not spending one twice for the same thing.
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
+from subtitle_daemon import cache as cache_module
 from subtitle_daemon.cache import SEARCH_SCHEMA_VERSION, Cache
 
 SRT = b"1\n00:00:01,000 --> 00:00:02,000\nHello\n"
@@ -228,4 +230,16 @@ def test_a_listing_hands_out_its_own_copy_of_the_metadata(tmp_path: Path) -> Non
     cache.put_subtitle(1, SRT, {"language": "en"})
     cache.list_subtitles()[0].meta["language"] = "xx"
     assert cache.list_subtitles()[0].meta["language"] == "en"
+
+
+def test_the_title_index_is_kept_a_week_and_forgotten_with_the_searches(tmp_path: Path, monkeypatch) -> None:
+    cache = Cache(tmp_path)
+    cache.put_features("The Matrix", [{"imdb_id": "0133093"}])
+    assert cache.get_features("the matrix ") == [{"imdb_id": "0133093"}]
+    week = time.time() + 7 * 24 * 60 * 60 + 1
+    monkeypatch.setattr(cache_module.time, "time", lambda: week)
+    assert cache.get_features("The Matrix") is None
+    monkeypatch.undo()
+    cache.clear_searches()
+    assert cache.get_features("The Matrix") is None
 

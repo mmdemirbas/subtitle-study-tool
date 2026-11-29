@@ -28,6 +28,7 @@ import logging
 import re
 import threading
 import time
+from dataclasses import asdict
 from datetime import UTC, datetime
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -721,6 +722,25 @@ class Service:
                 break
         return found, resolved, rivals
 
+    def _features(self, query: str) -> list[Feature]:
+        """The title index for these words, from disk when asked within a week.
+
+        An empty answer is not kept: a film newly added to the index is the one
+        whose next search matters.
+        """
+        held = self.cache.get_features(query)
+        if held is not None:
+            try:
+                return [Feature(**row) for row in held]
+            except TypeError:
+                pass  # written by another shape of Feature; ask again
+        client = self.client
+        assert client is not None
+        found = client.features(query)
+        if found:
+            self.cache.put_features(query, [asdict(feature) for feature in found])
+        return found
+
     def _pick_feature(
         self, query: str, year: int | None, *, want_series: bool
     ) -> tuple[Any, list[Any]]:
@@ -741,7 +761,7 @@ class Service:
         assert client is not None
 
         try:
-            candidates = client.features(query)
+            candidates = self._features(query)
         except OpenSubtitlesError as err:
             # No answer at all is not "the index could not help". The search
             # that would follow goes to the same host, so it waits out the same
