@@ -199,7 +199,6 @@ globalThis.chrome = {
    * way Chrome behaves: a promise, an id back, and a rejection when it cannot
    * write - which is the case the buffer must survive rather than discard. */
   downloads: {
-    setUiOptions() {},
     async download(options) {
       if (downloadsFail) throw new Error("disk is full");
       written.push(options);

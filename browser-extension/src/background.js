@@ -69,17 +69,6 @@ const TOP_FRAME = 0;
  * So on install and on update, inject the current scripts into every tab that
  * already matches. Frames that already have them exit on their own guard, so
  * re-injection is harmless. */
-/* Nothing here should ever put a download bubble on screen.
- *
- * The log writes a file every few seconds while a film is playing, and a
- * browser announcing each one is worse than not recording at all. Guarded
- * because the permission can be absent on an older build and the whole worker
- * must not fail to start over a notification setting. */
-try {
-  chrome.downloads?.setUiOptions?.({ enabled: false });
-} catch {
-  // Older Chrome, or the permission was declined. The log still writes.
-}
 
 /* The worker's own failures, recorded rather than lost to a console nobody has
  * open. An unhandled rejection in here is invisible from the page and from the

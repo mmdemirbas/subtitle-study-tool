@@ -80,7 +80,7 @@ const stub = createServer((req, res) => {
 
 function copyExtension(daemonPort) {
   const dir = mkdtempSync(path.join(tmpdir(), "sso-review-ext-"));
-  for (const part of ["manifest.json", "src", "icons"]) cpSync(path.join(EXT, part), path.join(dir, part), { recursive: true });
+  for (const part of ["manifest.json", "src", "icons", "_locales"]) cpSync(path.join(EXT, part), path.join(dir, part), { recursive: true });
   for (const file of ["src/daemon.js", "manifest.json"]) {
     const at = path.join(dir, file);
     const text = readFileSync(at, "utf8");

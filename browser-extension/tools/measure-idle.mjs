@@ -4,7 +4,7 @@
  *
  *   node tools/measure-idle.mjs <label> [--daemon-port N] [--youtube]
  *
- * Copies manifest.json, src/ and icons/ from this checkout into
+ * Copies manifest.json, src/, icons/ and _locales/ from this checkout into
  * tmp/measure-idle/ext-<label>/, points DAEMON_ORIGIN at --daemon-port (by
  * default port 1, where nothing listens), loads that copy into headless Brave
  * on a throwaway profile, and then: 90s of start, a wait for the worker to
@@ -52,7 +52,7 @@ const EXTENSION = path.resolve(path.dirname(new URL(import.meta.url).pathname), 
 const WORK = path.resolve(EXTENSION, '..', 'tmp', 'measure-idle');
 const ext = path.join(WORK, `ext-${label}`);
 fs.rmSync(ext, { recursive: true, force: true });
-for (const part of ['manifest.json', 'src', 'icons']) fs.cpSync(path.join(EXTENSION, part), path.join(ext, part), { recursive: true });
+for (const part of ['manifest.json', 'src', 'icons', '_locales']) fs.cpSync(path.join(EXTENSION, part), path.join(ext, part), { recursive: true });
 for (const file of ['src/daemon.js', 'manifest.json']) {
 	const at = path.join(ext, file);
 	const text = fs.readFileSync(at, 'utf8');

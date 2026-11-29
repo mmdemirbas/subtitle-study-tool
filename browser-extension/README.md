@@ -368,9 +368,10 @@ ordinary watching changes when it is off — including the cost of rendering eve
 line of every film.
 
 **Where definitions come from.** The daemon when it is running. Without it the
-extension can ask `api.dictionaryapi.dev` for what a word means and
-`api.mymemory.translated.net` for what it is in the other subtitle's language,
-but only after you allow them on the options page. Marking rare words and saving
+extension asks `api.dictionaryapi.dev` for what a word means and
+`api.mymemory.translated.net` for what it is in the other subtitle's language.
+Access to all sites already covers both; if you narrow the extension's site
+access, the options page asks for them. Marking rare words and saving
 them with their line need no network at all, so they work either way; the
 definition is enrichment and its absence is reported as such.
 
@@ -718,12 +719,11 @@ the host permission.
   own `<track>` files. It also holds permission for OpenSubtitles and for the
   daemon at `http://127.0.0.1:8794`. The OpenSubtitles API key never enters a
   web page. The dictionary and translation origins (`api.dictionaryapi.dev`,
-  `api.mymemory.translated.net`) are *optional* and requested on the options
-  page, so only someone who wants lookup without the daemon grants them.
+  `api.mymemory.translated.net`) are inside the all-sites access; they are also
+  listed as optional, so a reader who narrows that access can grant just them.
 - The deck is stored in the browser and goes nowhere unless you export it.
   What does leave the machine: the title searched for, to OpenSubtitles; a
-  looked-up word, to the dictionary and translation sites once they are
-  allowed; and, when the daemon has a `google_api_key`, looked-up words and the
+  looked-up word, to the dictionary and translation sites; and, when the daemon has a `google_api_key`, looked-up words and the
   lines of any subtitle it is asked to make, to Google.
 - **DRM-protected video** (Netflix, Prime Video, Disney+) works for the
   overlay: the DOM overlay draws over protected video, and `currentTime` is
@@ -737,7 +737,7 @@ the host permission.
 ## Not done yet
 
 - Only tested against Chromium. The manifest is written for Chrome (a
-  `service_worker` background, the `downloads.ui` permission,
+  `service_worker` background, `tabCapture` and `offscreen`,
   `minimum_chrome_version` 114) and has not been tried on Firefox;
   `moz-extension://` is already in the daemon's origin allowlist.
 - Live transcription fallback is not wired in — see the repo README.

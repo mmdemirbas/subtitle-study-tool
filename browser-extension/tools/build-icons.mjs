@@ -52,14 +52,19 @@ const page = await browser.newPage({ deviceScaleFactor: 1 });
 for (const size of SIZES) {
   // Transparent behind it, or every rounded corner comes out with a white
   // wedge in it against a dark toolbar.
+  /* The store shows the 128 image as it is and asks for 96 pixels of art with
+   * 16 transparent pixels on each side:
+   * https://developer.chrome.com/docs/webstore/images#icon-size */
+  const pad = size === 128 ? 16 : 0;
+  const art = size - 2 * pad;
   await page.setContent(
-    `<html><body style="margin:0;background:transparent">` +
-      svg.replace(/width="128" height="128"/, `width="${size}" height="${size}"`) +
+    `<html><body style="margin:0;padding:${pad}px;background:transparent;line-height:0">` +
+      svg.replace(/width="128" height="128"/, `width="${art}" height="${art}"`) +
       `</body></html>`,
     { waitUntil: "load" },
   );
   await page.setViewportSize({ width: size, height: size });
-  const shot = await page.locator("svg").screenshot({ omitBackground: true });
+  const shot = await page.screenshot({ omitBackground: true });
   fs.writeFileSync(path.join(icons, `icon-${size}.png`), shot);
   console.log(`icons/icon-${size}.png  ${shot.length} bytes`);
 }

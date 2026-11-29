@@ -2,7 +2,8 @@
   "manifest_version": 3,
   "name": "Subtitle Overlay",
   "version": "0.1.0",
-  "description": "Find a subtitle for whatever is playing and overlay it on the video, synced to the page's own playback clock.",
+  "description": "__MSG_extDescription__",
+  "default_locale": "en",
   "icons": {
     "16": "icons/icon-16.png",
     "32": "icons/icon-32.png",
@@ -15,10 +16,8 @@
     "scripting",
     "storage",
     "unlimitedStorage",
-    "tabs",
     "webNavigation",
     "downloads",
-    "downloads.ui",
     "alarms",
     "tabCapture",
     "offscreen"

@@ -66,7 +66,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), "ssoframes-"));
  * Port 1, as tools/measure-idle.mjs does, so every case sees what most readers
  * have - no daemon. */
 const LOADED = fs.mkdtempSync(path.join(os.tmpdir(), "ssoframes-ext-"));
-for (const part of ["manifest.json", "src", "icons"]) fs.cpSync(path.join(EXT, part), path.join(LOADED, part), { recursive: true });
+for (const part of ["manifest.json", "src", "icons", "_locales"]) fs.cpSync(path.join(EXT, part), path.join(LOADED, part), { recursive: true });
 for (const file of ["src/daemon.js", "manifest.json"]) {
   const at = path.join(LOADED, file);
   const text = fs.readFileSync(at, "utf8");
