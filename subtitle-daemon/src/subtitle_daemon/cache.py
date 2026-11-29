@@ -82,6 +82,8 @@ class Cache:
         self._searches = root / "searches"
         self._subtitles.mkdir(parents=True, exist_ok=True)
         self._searches.mkdir(parents=True, exist_ok=True)
+        # Parsed sidecars by file name, with the (mtime, size) they were read at.
+        self._sidecars: dict[str, tuple[int, int, dict[str, object]]] = {}
 
     # --- subtitles ----------------------------------------------------------
 
@@ -192,23 +194,44 @@ class Cache:
         return removed
 
     def list_subtitles(self) -> list[CachedSubtitle]:
+        """Everything held, newest first.
+
+        Only a sidecar that changed since the last listing is opened again.
+        Every health check lists, and so does a search, four times over: with
+        500 files held that was 500 files opened and parsed each time, 27ms
+        with the disk cache warm, in front of a probe the extension gives up on
+        after three seconds. A directory read and a stat each is 1 to 3ms.
+        """
+        with os.scandir(self._subtitles) as entries:
+            held = {entry.name: entry for entry in entries}
+        seen: dict[str, tuple[int, int, dict[str, object]]] = {}
         found: list[CachedSubtitle] = []
-        for meta_path in self._subtitles.glob("*.json"):
-            data_path = meta_path.with_suffix(".srt")
-            if not data_path.exists():
-                continue
+        for name, entry in held.items():
+            stem = name.removesuffix(".json")
             # A name that is not a file_id is skipped rather than raised on.
             # This directory is also where a stray file lands, and one of those
             # used to take out every endpoint that lists what is held.
-            if not meta_path.stem.isdigit():
+            if stem == name or not stem.isdigit() or f"{stem}.srt" not in held:
                 continue
+            try:
+                stat = entry.stat()
+                was = self._sidecars.get(name)
+                if was is not None and was[:2] == (stat.st_mtime_ns, stat.st_size):
+                    meta = was[2]
+                else:
+                    meta = json.loads(Path(entry.path).read_text())
+            except FileNotFoundError:
+                continue  # deleted between the listing and here
+            seen[name] = (stat.st_mtime_ns, stat.st_size, meta)
             found.append(
                 CachedSubtitle(
-                    file_id=int(meta_path.stem),
-                    path=data_path,
-                    meta=json.loads(meta_path.read_text()),
+                    file_id=int(stem),
+                    path=self._subtitles / f"{stem}.srt",
+                    meta=dict(meta),
                 )
             )
+        # Replaced whole, never edited: the server answers on several threads.
+        self._sidecars = seen
         found.sort(key=lambda item: float(item.meta.get("cached_at", 0)), reverse=True)
         return found
 

@@ -198,3 +198,34 @@ def test_a_later_season_outranks_a_later_episode_number(tmp_path: Path) -> None:
     cache.put_subtitle(1, SRT, {"imdb_id": "312172", "season": 1, "episode": 12})
     cache.put_subtitle(2, SRT, {"imdb_id": "312172", "season": 2, "episode": 1})
     assert cache.latest_episode("312172") == (2, 1)
+
+
+def test_a_listing_opens_only_what_changed(tmp_path: Path, monkeypatch) -> None:
+    """Every health check lists, so a listing must not read what it has read."""
+    cache = Cache(tmp_path)
+    cache.put_subtitle(1, SRT, {"language": "en"})
+    cache.put_subtitle(2, SRT, {"language": "tr"})
+    assert len(cache.list_subtitles()) == 2
+
+    read: list[str] = []
+    real = Path.read_text
+    monkeypatch.setattr(Path, "read_text", lambda self, *a, **k: read.append(self.name) or real(self, *a, **k))
+    assert len(cache.list_subtitles()) == 2
+    assert read == []
+
+    # Changed from outside, and by this class: both are seen, nothing else read.
+    (tmp_path / "subtitles" / "1.json").write_text('{"language": "de", "cached_at": 1}')
+    cache.put_subtitle(3, SRT, {"language": "fr"})
+    assert {item.file_id: item.meta["language"] for item in cache.list_subtitles()} == {1: "de", 2: "tr", 3: "fr"}
+    assert sorted(read) == ["1.json", "3.json"]
+
+    cache.delete_subtitle(2)
+    assert sorted(item.file_id for item in cache.list_subtitles()) == [1, 3]
+
+
+def test_a_listing_hands_out_its_own_copy_of_the_metadata(tmp_path: Path) -> None:
+    cache = Cache(tmp_path)
+    cache.put_subtitle(1, SRT, {"language": "en"})
+    cache.list_subtitles()[0].meta["language"] = "xx"
+    assert cache.list_subtitles()[0].meta["language"] == "en"
+
