@@ -55,6 +55,9 @@ summary = "Transcribe a film file or directory with Whisper (subgen)"
 [operations."setup daemon"]
 summary = "config.local.json from the example, for the OpenSubtitles key"
 
+[operations."build store"]
+summary = "The Chrome Web Store upload in dist/store; the steps are in docs/store/submit.md"
+
 [operations."setup whisper"]
 summary = "Build whisper.cpp into vendor/ and fetch the models (Homebrew, several GB)"
 needs = ["network"]

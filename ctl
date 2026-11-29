@@ -105,6 +105,8 @@ op_setup_daemon() {
 	printf '! put an OpenSubtitles API key in it: subtitle-daemon/README.md, Setup\n' >&2
 }
 
+op_build_store() { node browser-extension/tools/package.mjs "$@"; }
+
 op_setup_whisper() { scripts/setup-whisper.sh "$@"; }
 
 op_setup_subgen() { subgen/setup.sh "$@"; }
