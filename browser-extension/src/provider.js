@@ -32,6 +32,7 @@ const DEFAULT_LANGUAGES = ["en", "tr"];
  * burst of calls and short enough that starting the daemon takes effect while
  * the user is still looking at the screen. */
 const PROBE_TTL_MS = 5000;
+const PROBE_LATE_MS = 4500;
 // How long a search or a fetch waits for the first half of a convergence. See
 // pushedUp.
 const PUSH_WAIT_MS = 3000;
@@ -90,6 +91,7 @@ async function local() {
 export async function daemonUp({ force = false } = {}) {
   if (!force && Date.now() - probe.at < PROBE_TTL_MS) return probe.up;
   let up = false;
+  const asked = Date.now();
   /* Why it is not there, not only that it is not.
    *
    * The two reasons need different advice and the bare catch here threw the
@@ -116,6 +118,11 @@ export async function daemonUp({ force = false } = {}) {
     why = error instanceof DaemonDownError && error.foreign ? error.message : "";
   }
   probe = { at: Date.now(), up, why, hasKey };
+  /* The probe gives up after three seconds. One that took well past that means
+   * this worker's timers were not running: the browser was starved, whatever
+   * the daemon was doing. Its own slow answers it writes down itself. */
+  const took = Date.now() - asked;
+  if (took > PROBE_LATE_MS) trace.record("probeLate", { ms: took, up });
   await noteDaemon(up, why);
 
   /* Coming back up is the moment to converge the two caches, and a search

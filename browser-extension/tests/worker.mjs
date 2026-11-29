@@ -3049,6 +3049,31 @@ Short stamp
   }
 }
 
+/* A probe answered after its own three-second limit says the timers were not
+ * running, which is the browser and not the daemon. Seen at 29.7s on
+ * 2026-11-29 with nothing in the log to say which side it was. */
+{
+  const provider = await import("../src/provider.js");
+  const trace = await import("../src/trace.js");
+  const realNow = Date.now;
+  let skew = 0;
+  Date.now = () => realNow() + skew;
+  daemonAnswers = (url) => (url.includes("/health") ? ((skew += 26000), { ok: true, default_languages: ["en"], has_api_key: true }) : null);
+  try {
+    await provider.daemonUp({ force: true });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // Past the minute a refused send is left alone, so what is held goes.
+    skew += 61000;
+    await trace.flush({});
+    const written = [...posted.flatMap((p) => p.entries), ...(await trace.entries())].filter((e) => e.kind === "probeLate");
+    t("a probe that came back long after its limit is written down as late",
+      written.length === 1 && written[0].ms >= 26000 && written[0].up === true, JSON.stringify(written));
+  } finally {
+    Date.now = realNow;
+    daemonAnswers = null;
+  }
+}
+
 for (const r of results) console.log(r.ok ? "PASS" : "FAIL", "-", r.name, r.ok ? "" : `→ ${r.detail}`);
 
 console.log(`\n${results.filter((r) => r.ok).length}/${results.length} passed`);
