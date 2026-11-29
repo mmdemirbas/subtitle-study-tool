@@ -116,8 +116,7 @@ try {
   await page.mouse.move(640, 220);
   await shot(page, "screenshot-1-two-subtitles");
 
-  // The line has to be on screen before study mode reads it, or a word saved
-  // straight after a seek can be kept without its sentence.
+  // Let the line be drawn before study mode is switched on.
   await seek(196);
   await page.waitForTimeout(1500);
   await inExtension("study");

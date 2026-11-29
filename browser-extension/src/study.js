@@ -1178,7 +1178,7 @@
       // gave its places to something else has not been taught yet.
       if (item.phrase) seen.add(item.term);
       addCard(item.term, {
-        rank: item.rank, language, auto: true, slot: line.slot, phrase: item.phrase,
+        rank: item.rank, language, auto: true, slot: line.slot, cue: line.cue, phrase: item.phrase,
       });
     }
   }
@@ -1683,6 +1683,7 @@
       rank: rankOf(word),
       language: studyLanguage(slot),
       slot,
+      cue: lineOf(word)?.cue,
     });
     if (settings.pauseOnPin) api.pauseVideo();
   }
@@ -1722,10 +1723,11 @@
         .join(" ")
         .trim();
       const slot = Number(selection?.anchor?.dataset.slot);
+      const cue = lineOf(selection?.anchor)?.cue;
       clearSelection();
       if (phrase) {
         const language = studyLanguage(slot);
-        addCard(fold(phrase, language), { pinned: true, language, slot });
+        addCard(fold(phrase, language), { pinned: true, language, slot, cue });
       }
     };
 
@@ -1786,7 +1788,8 @@
        * spent on something nobody can see. The popup beside the word is the
        * whole answer in that case, which is what it is for. */
       if (trailShown(slot) || settings.showFocus) {
-        api.detached(addCard(term, { rank: rankOf(word), language, slot }), "That word");
+        const { cue } = lineOf(word) || {};
+        api.detached(addCard(term, { rank: rankOf(word), language, slot, cue }), "That word");
       }
     }, settings.dwellMs);
   }
@@ -2447,7 +2450,7 @@
     term,
     {
       rank = undefined, language, pinned = false, auto = false, slot = latestSlot,
-      phrase = false,
+      phrase = false, cue = null,
     } = {},
   ) {
     /* Guarded on the list, which is what this actually writes into, rather than
@@ -2479,8 +2482,12 @@
       return existing;
     }
 
+    /* The line is the caller's, the one the word was taken from, and is not
+     * asked for again here. What the track says is on screen is empty from the
+     * moment a redraw is asked for until the next tick, while the words are
+     * still there to be taken: reported as a word saved straight after a seek
+     * that was kept without its sentence. */
     const from = Number.isInteger(slot) ? slot : studiedSlots()[0] ?? 0;
-    const cue = api.cueAt(from);
     const card = {
       id: ++cardSeq,
       term,

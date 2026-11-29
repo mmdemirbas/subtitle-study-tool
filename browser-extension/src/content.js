@@ -4224,12 +4224,6 @@
     return ends;
   }
 
-  /** The line a single-line caller should follow: the last one to have started. */
-  const lastCue = (track) => {
-    const indexes = track.activeIndexes;
-    return indexes && indexes.length ? track.cues[indexes[indexes.length - 1]] : null;
-  };
-
   /* Whether the set on screen is the set that should be. Order is part of it -
    * two lines drawn the other way round is a different picture. A null side is
    * NEEDS_REDRAW and never matches, which is the whole point of it. */
@@ -9301,12 +9295,6 @@
     undoRemove,
     removedTrack() {
       return (role === "chrome" ? mirror?.removed : lastRemoved()) || null;
-    },
-    /* Study mode needs to read the line under a word to save it with its
-     * sentence, and the paired line in the other language, which is the whole
-     * reason a word is worth saving at all. */
-    cueAt(slot) {
-      return lastCue(state.tracks[slot]);
     },
     /* One line's text, by its index in the file, for the label the map shows
      * under the pointer.

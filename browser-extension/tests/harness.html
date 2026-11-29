@@ -7360,8 +7360,7 @@
             const text = await showing(at);
             if (!text.includes("HELD")) {
               throw new Error(
-                `at ${at}s the held line read "${text}" ` +
-                `(film ${Math.round(api.filmTimeMs())}ms, showing ${JSON.stringify(api.cueAt(0))})`);
+                `at ${at}s the held line read "${text}" (film ${Math.round(api.filmTimeMs())}ms)`);
             }
           }
           // Where two cover the moment, the one that started last is the one
@@ -7430,10 +7429,21 @@
           /* The keys, the pause and the saved sentence all follow one line, and
            * it is the one that started last - stopping at the end of a sign
            * held over the dialogue would stop mid-sentence. */
-          video.currentTime = 6;
-          await sleep(220);
-          if (!api.cueAt(0)?.text.includes("under it B"))
-            throw new Error(`the followed line at 6s was ${JSON.stringify(api.cueAt(0))}`);
+          const study = window.__ssoStudy;
+          const realOnCue = study.onCue;
+          let followed = null;
+          study.onCue = (slot, cue, box) => {
+            if (slot === 0) followed = cue;
+            realOnCue(slot, cue, box);
+          };
+          try {
+            video.currentTime = 6;
+            await sleep(220);
+          } finally {
+            study.onCue = realOnCue;
+          }
+          if (!followed?.text.includes("under it B"))
+            throw new Error(`the followed line at 6s was ${JSON.stringify(followed)}`);
         } finally {
           video.currentTime = wasTime;
           if (wasAttached[0]) {
@@ -9821,6 +9831,42 @@
         const terms = [...focusShadow().querySelectorAll(".sso-card__term")].map((n) => n.textContent);
         if (!terms.includes("do not care"))
           throw new Error(`rail holds ${terms.join(" / ") || "nothing"}, not the phrase`);
+      });
+
+      /* A word saved straight after a seek once came out with no line. The card
+       * read the line from the track's state at the moment it was made, and a
+       * redraw that has been asked for empties that state until the next tick,
+       * with the words still on the screen. So the redraw is asked for here and
+       * the words are taken before any tick can run. */
+      check("a word taken while its line is waiting to be redrawn keeps the line", async () => {
+        await showWordyCue();
+        await sleep(200);
+        const from = wordEl("what");
+        const to = wordEl("you");
+        const at = (el) => {
+          const box = el.getBoundingClientRect();
+          return { clientX: box.left + 2, clientY: box.top + 2 };
+        };
+        deckSaves.length = 0;
+
+        window.__ssoApi.redrawCues();
+        from.dispatchEvent(new PointerEvent("pointerdown", {
+          bubbles: true, composed: true, shiftKey: true, pointerId: 31, buttons: 1, ...at(from),
+        }));
+        to.dispatchEvent(new PointerEvent("pointermove", {
+          bubbles: true, composed: true, pointerId: 31, buttons: 1, ...at(to),
+        }));
+        document.dispatchEvent(new PointerEvent("pointerup", { bubbles: true, pointerId: 31 }));
+        await sleep(400);
+
+        const term = focusShadow().querySelector(".sso-card__term")?.textContent;
+        if (term !== "what you") throw new Error(`the box holds "${term}", not the phrase`);
+        focusShadow().querySelector(".sso-card__save").click();
+        await sleep(200);
+        const [entry] = deckSaves;
+        if (!entry) throw new Error("nothing was saved");
+        if (!entry.sentence.includes("what you"))
+          throw new Error(`saved with the line ${JSON.stringify(entry.sentence)}`);
       });
 
       check("a click on the film still reaches the player with study mode on", async () => {
