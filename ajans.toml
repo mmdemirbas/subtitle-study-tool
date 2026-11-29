@@ -2,6 +2,7 @@
 contract = 2
 
 [verbs]
+build = "Package one part for publishing"
 test = "Run one of the test suites"
 setup = "Install what one part needs"
 
