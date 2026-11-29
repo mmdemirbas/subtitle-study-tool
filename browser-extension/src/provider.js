@@ -292,51 +292,78 @@ function noteTiming(op, started, parts) {
   trace.record("timing", { op, ms: Date.now() - started, ...parts });
 }
 
+/* The longest this worker went without its timers running while a call was in
+ * flight. A call far longer than the daemon's own time on it - 35.7s over 40ms
+ * on 11-21 - was either held on its way or the worker was not being run, and
+ * only this can say which. */
+const STALL_BEAT_MS = 1000;
+function watchStall() {
+  let last = Date.now();
+  let worst = 0;
+  const beat = () => {
+    const now = Date.now();
+    worst = Math.max(worst, now - last - STALL_BEAT_MS);
+    last = now;
+  };
+  const timer = setInterval(beat, STALL_BEAT_MS);
+  return {
+    read: () => (beat(), worst),
+    stop: () => clearInterval(timer),
+  };
+}
+
 export async function search(args) {
   const started = Date.now();
-  const asked = { query: args.query || args.title || "", imdbId: args.imdb_id || null };
-  if ((await daemonUp()) && !(await keyIsOnlyHere())) {
-    const probed = Date.now();
-    await pushedUp();
-    const synced = Date.now();
-    try {
-      const found = await daemon.search(args);
-      noteTiming("search", started, {
-        ...asked,
-        servedBy: "daemon",
-        probeMs: probed - started,
-        syncMs: synced - probed,
-        callMs: Date.now() - synced,
-        daemonMs: found.took_ms ?? null,
-        upstream: found.upstream ?? null,
-        fromCache: Boolean(found.from_cache),
-      });
-      return markIdentified({ served_by: "daemon", ...found });
-    } catch (error) {
-      if (!(error instanceof DaemonDownError)) throw error;
-      // Stopped between the probe and the call. Answer it here instead.
-      probe = { at: 0, up: false };
+  const stall = watchStall();
+  try {
+    const asked = { query: args.query || args.title || "", imdbId: args.imdb_id || null };
+    if ((await daemonUp()) && !(await keyIsOnlyHere())) {
+      const probed = Date.now();
+      await pushedUp();
+      const synced = Date.now();
+      try {
+        const found = await daemon.search(args);
+        noteTiming("search", started, {
+          ...asked,
+          servedBy: "daemon",
+          probeMs: probed - started,
+          stallMs: stall.read(),
+          syncMs: synced - probed,
+          callMs: Date.now() - synced,
+          daemonMs: found.took_ms ?? null,
+          upstream: found.upstream ?? null,
+          fromCache: Boolean(found.from_cache),
+        });
+        return markIdentified({ served_by: "daemon", ...found });
+      } catch (error) {
+        if (!(error instanceof DaemonDownError)) throw error;
+        // Stopped between the probe and the call. Answer it here instead.
+        probe = { at: 0, up: false };
+      }
     }
+    const probed = Date.now();
+    const found = await (await local()).search({
+      title: args.title,
+      query: args.query,
+      languages: args.languages,
+      year: args.year,
+      season: args.season,
+      episode: args.episode,
+      imdb_id: args.imdb_id,
+      altTitles: args.altTitles,
+    });
+    noteTiming("search", started, {
+      ...asked,
+      servedBy: "extension",
+      probeMs: probed - started,
+      stallMs: stall.read(),
+      callMs: Date.now() - probed,
+      fromCache: Boolean(found.from_cache),
+    });
+    return markIdentified(found);
+  } finally {
+    stall.stop();
   }
-  const probed = Date.now();
-  const found = await (await local()).search({
-    title: args.title,
-    query: args.query,
-    languages: args.languages,
-    year: args.year,
-    season: args.season,
-    episode: args.episode,
-    imdb_id: args.imdb_id,
-    altTitles: args.altTitles,
-  });
-  noteTiming("search", started, {
-    ...asked,
-    servedBy: "extension",
-    probeMs: probed - started,
-    callMs: Date.now() - probed,
-    fromCache: Boolean(found.from_cache),
-  });
-  return markIdentified(found);
 }
 
 export async function fetchSubtitle(fileId, context = {}) {

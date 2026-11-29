@@ -3106,6 +3106,32 @@ Short stamp
   }
 }
 
+/* A call that took far longer than the daemon's own time: written beside it is
+ * whether this worker's timers stopped meanwhile. */
+{
+  const trace = await import("../src/trace.js");
+  const realNow = Date.now;
+  let skew = 0;
+  Date.now = () => realNow() + skew;
+  daemonAnswers = (url) => {
+    if (url.endsWith("/health")) return { default_languages: ["en"], has_api_key: true };
+    if (url.includes("/search")) return (skew += 35000), { used: { query: "Stalled" }, results: [], took_ms: 40 };
+    return null;
+  };
+  try {
+    await ask({ type: "sso:daemon", op: "search", args: { query: "Stalled" } }, sender);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    skew += 61000;
+    await trace.flush({});
+    const line = [...posted.flatMap((p) => p.entries), ...(await trace.entries())].find((e) => e.kind === "timing" && e.query === "Stalled");
+    t("a search says how long the worker's timers stopped while it waited",
+      line?.daemonMs === 40 && line.stallMs >= 33000, JSON.stringify(line));
+  } finally {
+    Date.now = realNow;
+    daemonAnswers = null;
+  }
+}
+
 for (const r of results) console.log(r.ok ? "PASS" : "FAIL", "-", r.name, r.ok ? "" : `→ ${r.detail}`);
 
 console.log(`\n${results.filter((r) => r.ok).length}/${results.length} passed`);

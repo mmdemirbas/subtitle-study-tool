@@ -186,7 +186,8 @@ with something attached, the panel open, or a split role; 12,368 of the first
 **Two lines say which side was slow.** `daemonSlow` is the daemon's own: a
 health check, listing or log write that took over a second. `probeLate` is the
 worker's: its three-second probe came back after 4.5s, which means its timers
-were not running, whatever the daemon was doing.
+were not running, whatever the daemon was doing. A search's `timing` line
+carries `stallMs`, the longest gap in the worker's timers while it waited.
 
 **It goes to the daemon, and that is the third shape this took.** Both earlier
 ones are worth knowing so they are not tried again:
