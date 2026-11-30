@@ -42,7 +42,7 @@ summary = "The daemon suite, parity with the extension included (-m 'not corpus'
 summary = "The extension's service worker under node, with Chrome stubbed"
 
 [operations."test browser"]
-summary = "The unpacked extension in a real Chrome: nested frames, then a real mouse and keyboard"
+summary = "The unpacked extension in a real Chrome: nested frames, then a real mouse and keyboard (--playwright-path <dir> names a node_modules that has playwright-core)"
 
 [operations."test pages"]
 summary = "Serve the overlay, fallback and options test pages on 127.0.0.1:8997"

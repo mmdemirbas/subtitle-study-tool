@@ -26,9 +26,9 @@ op_dev_viewer() {
 	exec ./run-http-server-here.sh
 }
 
-# --port on `dev` is SUBTITLE_DAEMON_PORT here, or the first argument.
+# A daemon started with `dev --port <port>` is asked here as `status <port>`.
 op_status() {
-	local port="${1:-${SUBTITLE_DAEMON_PORT:-8794}}" body
+	local port="${1:-8794}" body
 	if ! body="$(curl -fsS --max-time 5 "http://127.0.0.1:$port/health")"; then
 		printf '✗ nothing answers /health on 127.0.0.1:%s (./ctl dev starts the daemon)\n' "$port" >&2
 		return 1
@@ -70,12 +70,41 @@ op_test_extension() {
 	node tests/worker.mjs "$@"
 }
 
-# Both scripts load playwright-core from PLAYWRIGHT_PATH (or from here), which
-# this repository does not depend on; without it nothing is attempted.
+# test browser [--playwright-path <dir>]
+#   Both scripts load playwright-core, which this repository does not depend
+#   on, from browser-extension/ or from the node_modules directory
+#   --playwright-path names; without it nothing is attempted. The scripts read
+#   that directory as PLAYWRIGHT_PATH, the way they take it when run by hand;
+#   one left in the caller's environment is cleared, so only the flag sets it.
 op_test_browser() {
+	local playwright_path=""
+	while [[ $# -gt 0 ]]; do
+		case "$1" in
+		--playwright-path)
+			if [[ $# -lt 2 ]]; then
+				printf '✗ --playwright-path takes a directory: ./ctl test browser --playwright-path <dir>/node_modules\n' >&2
+				return 64
+			fi
+			playwright_path="$2"
+			shift 2
+			;;
+		--playwright-path=*)
+			playwright_path="${1#--playwright-path=}"
+			shift
+			;;
+		*)
+			printf '✗ unknown: ./ctl test browser %s  (it takes only --playwright-path <dir>)\n' "$1" >&2
+			return 64
+			;;
+		esac
+	done
+	# Relative to where the caller stood, since the scripts run in browser-extension/.
+	if [[ -n "$playwright_path" && "$playwright_path" != /* ]]; then playwright_path="$caller_dir/$playwright_path"; fi
+	unset PLAYWRIGHT_PATH
+	if [[ -n "$playwright_path" ]]; then export PLAYWRIGHT_PATH="$playwright_path"; fi
 	cd browser-extension
 	if ! node -e 'require.resolve("playwright-core", { paths: [process.env.PLAYWRIGHT_PATH, process.cwd()].filter(Boolean) })' 2>/dev/null; then
-		printf '⏸ playwright-core is not resolvable: npm i playwright-core anywhere, then PLAYWRIGHT_PATH=<that>/node_modules ./ctl test browser\n' >&2
+		printf '⏸ playwright-core is not resolvable: npm i playwright-core anywhere, then ./ctl test browser --playwright-path <that>/node_modules\n' >&2
 		return 75
 	fi
 	node tests/frames/run.mjs
