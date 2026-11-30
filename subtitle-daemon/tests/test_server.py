@@ -18,6 +18,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+from collections import OrderedDict
 from collections.abc import Iterator
 from http.server import ThreadingHTTPServer
 from pathlib import Path
@@ -129,6 +130,7 @@ def service(tmp_path: Path) -> Iterator[tuple[server_module.Service, StubClient]
     stub = StubClient()
     svc.client = stub  # type: ignore[assignment]  # structural stand-in for Client
     svc._lock = threading.Lock()
+    svc._logged = OrderedDict()
     svc._measured = {}
     # Translations against a model that answers at once, in Turkish-ish.
     svc.jobs = translate_jobs.Jobs(
@@ -1510,4 +1512,21 @@ def test_a_film_with_no_subtitles_yet_is_asked_about_again_once_a_search_would_b
     # And one whose subtitles are there is still believed for the week.
     _get(base, "/search?title=Brand+New+Film+2026&languages=de")
     assert stub.feature_lookups == 2
+
+
+def test_a_log_line_sent_twice_is_written_once(
+    http: tuple[str, StubClient], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    base, _ = http
+    logs = tmp_path / "twice"
+    monkeypatch.setattr(server_module, "LOG_DIR", logs)
+    first = [{"at": "2026-11-30T05:00:00.000Z", "kind": "said", "message": "a"}]
+    grown = [*first, {"at": "2026-11-30T05:00:01.000Z", "kind": "said", "message": "b"}]
+    _post(base, "/log", {"entries": first})
+    # The same piece again, with the line recorded since the send that was lost.
+    status, answer = _post(base, "/log", {"entries": grown})
+    assert status == 200 and answer["ok"] is True and isinstance(answer["file"], str)
+    assert (answer["written"], answer["repeated"]) == (1, 1)
+    lines = [json.loads(line)["message"] for path in logs.glob("*.jsonl") for line in path.read_text().splitlines()]
+    assert lines == ["a", "b"]
 

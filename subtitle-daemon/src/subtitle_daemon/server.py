@@ -28,6 +28,7 @@ import logging
 import re
 import threading
 import time
+from collections import OrderedDict
 from dataclasses import asdict
 from datetime import UTC, datetime
 from http import HTTPStatus
@@ -78,6 +79,10 @@ MAX_LOG_BODY_BYTES = 64 * 1024 * 1024
 # seconds and five of them under 2.5, so this writes the tail rather than a
 # line for every search.
 SLOW_SEARCH_MS = 5000
+
+# How many of the lines last written are remembered, to refuse them a second
+# time. A resend comes within minutes; a film writes a few thousand lines.
+LOG_REMEMBERED = 20000
 
 # Requests answered from this disk alone. One over a second is the daemon being
 # slow, which nothing could tell apart from the browser being slow: on
@@ -157,6 +162,7 @@ class Service:
         )
         self.jobs.resume_all()
         self._lock = threading.Lock()
+        self._logged: OrderedDict[bytes, None] = OrderedDict()
         # Lines and words per cached file_id. A file on disk does not change,
         # so this is held for the life of the process. See _measure_cached.
         self._measured: dict[int, dict[str, int]] = {}
@@ -209,11 +215,24 @@ class Service:
         day = datetime.now(UTC).strftime("%Y-%m-%d")
         path = LOG_DIR / f"{day}.jsonl"
         written = 0
+        repeated = 0
         with self._lock, path.open("a", encoding="utf-8") as handle:
             for entry in entries:
-                handle.write(json.dumps(entry, ensure_ascii=False) + "\n")
+                line = json.dumps(entry, ensure_ascii=False)
+                # Sent again is not said again. The extension lets go of its
+                # lines only once it has this answer, so a send that landed and
+                # whose answer was lost - the worker stopped, or its 15 second
+                # limit fired on waking from a stall - comes back whole.
+                mark = hashlib.blake2b(line.encode("utf-8"), digest_size=12).digest()
+                if mark in self._logged:
+                    repeated += 1
+                    continue
+                self._logged[mark] = None
+                handle.write(line + "\n")
                 written += 1
-        return {"ok": True, "written": written, "file": str(path)}
+            while len(self._logged) > LOG_REMEMBERED:
+                self._logged.popitem(last=False)
+        return {"ok": True, "written": written, "repeated": repeated, "file": str(path)}
 
     def health(self) -> dict[str, Any]:
         return {
