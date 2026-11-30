@@ -1090,7 +1090,7 @@ async function fetchPageSubtitle(tabId, frameId, fileId, { primed = false } = {}
     trace.record("pageFetch", { fileId, format: track.format || "ttml", error: String(error?.message || error), primed });
     /* A YouTube video watched with captions off has made no token yet; its
      * player can be asked to, once. See prime in sites/youtube.js. */
-    if (error?.needsToken && !primed && (await send(tabId, frameId, { type: "sso:primeCaptions" }))?.ok) {
+    if (error?.needsToken && !primed && (await send(tabId, frameId, { type: "sso:primeCaptions", titleId: own.titleId }))?.ok) {
       return fetchPageSubtitle(tabId, frameId, fileId, { primed: true });
     }
     return { error: String(error?.message || error), sameForSite: Boolean(error?.sameForSite) };

@@ -13404,54 +13404,110 @@
       });
       window.addEventListener("unhandledrejection", (e) => loose.push(String(e.reason?.message ?? e.reason)));
 
-      check("a YouTube player with captions off is asked for them once, and left as it was", async () => {
-        const video = "primeMe0001";
+      /* A stand-in for YouTube's player: the two calls the ear makes, the
+       * stored choice a toggle writes, and the caption request that follows
+       * captions coming on or being reloaded. */
+      const youTubePlayer = async (video, { on = false, answers = true } = {}) => {
         const flexy = document.createElement("ytd-watch-flexy");
         flexy.setAttribute("video-id", video);
         const player = document.createElement("div");
         player.className = "html5-video-player";
-        let on = false;
-        let toggles = 0;
+        const seen = { on, toggles: 0, reloads: 0 };
+        const ask = () => setTimeout(() => {
+          if (!answers) return;
+          const xhr = new XMLHttpRequest();
+          xhr.open("GET", `../tests/fixtures/youtube/api/timedtext?v=${video}&lang=en&fmt=vtt&pot=PRIMED-${video}&potc=1&c=WEB`);
+          xhr.send();
+        }, 100);
         player.getVideoData = () => ({ video_id: video });
-        player.isSubtitlesOn = () => on;
+        player.isSubtitlesOn = () => seen.on;
         player.toggleSubtitles = () => {
-          on = !on;
-          toggles += 1;
-          localStorage.setItem("yt-player-sticky-caption", JSON.stringify({ data: String(on) }));
-          if (!on) return;
-          setTimeout(() => {
-            const xhr = new XMLHttpRequest();
-            xhr.open("GET", `../tests/fixtures/youtube/api/timedtext?v=${video}&lang=en&fmt=vtt&pot=PRIMED&potc=1&c=WEB`);
-            xhr.send();
-          }, 100);
+          seen.on = !seen.on;
+          seen.toggles += 1;
+          localStorage.setItem("yt-player-sticky-caption", JSON.stringify({ data: String(seen.on) }));
+          if (seen.on) ask();
         };
-        const before = '{"data":"false"}';
-        localStorage.setItem("yt-player-sticky-caption", before);
+        player.setOption = (module, option) => {
+          if (module !== "captions" || option !== "reload") return;
+          seen.reloads += 1;
+          ask();
+        };
+        localStorage.setItem("yt-player-sticky-caption", JSON.stringify({ data: String(on) }));
         document.body.append(flexy, player);
-        const listen = (message) => new Promise((resolve) => {
-          for (const listener of window.__listeners) listener(message, {}, resolve);
-        });
+        window.ytInitialPlayerResponse = {
+          videoDetails: { videoId: video },
+          captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: `/api/timedtext?v=${video}&exp=xpe`, languageCode: "en", name: { simpleText: "English" } }] } },
+        };
+        const own = () => window.__ssoApi.status().own;
+        for (let i = 0; i < 80 && own()?.titleId !== video; i++) await sleep(25);
+        if (own()?.titleId !== video) throw new Error(`never listed: ${JSON.stringify(own())}`);
+        return {
+          seen,
+          stored: () => localStorage.getItem("yt-player-sticky-caption"),
+          tell: (message) => new Promise((resolve) => {
+            for (const listener of window.__listeners) listener(message, {}, resolve);
+          }),
+          async gone() {
+            flexy.remove();
+            player.remove();
+            delete window.ytInitialPlayerResponse;
+            localStorage.removeItem("yt-player-sticky-caption");
+            await pageCarriesNothing();
+          },
+        };
+      };
+
+      check("a YouTube player with captions off is asked for them once, and left as it was", async () => {
+        const video = "primeMe0001";
+        const yt = await youTubePlayer(video);
         try {
-          window.ytInitialPlayerResponse = {
-            videoDetails: { videoId: video },
-            captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: "/api/timedtext?v=primeMe0001&exp=xpe", languageCode: "en", name: { simpleText: "English" } }] } },
-          };
-          const own = () => window.__ssoApi.status().own;
-          for (let i = 0; i < 80 && own()?.titleId !== video; i++) await sleep(25);
-          if (own()?.titleId !== video) throw new Error(`never listed: ${JSON.stringify(own())}`);
-          const answer = await Promise.race([listen({ type: "sso:primeCaptions" }), sleep(8000)]);
+          const before = yt.stored();
+          const answer = await Promise.race([yt.tell({ type: "sso:primeCaptions", titleId: video }), sleep(8000)]);
           if (!answer?.ok) throw new Error(`answered ${JSON.stringify(answer)}`);
-          if (on || toggles !== 2) throw new Error(`captions left ${on ? "on" : "off"} after ${toggles} toggles`);
-          if (localStorage.getItem("yt-player-sticky-caption") !== before) throw new Error(`the stored choice reads ${localStorage.getItem("yt-player-sticky-caption")}`);
+          if (yt.seen.on || yt.seen.toggles !== 2) throw new Error(`captions left ${yt.seen.on ? "on" : "off"} after ${yt.seen.toggles} toggles`);
+          if (yt.stored() !== before) throw new Error(`the stored choice reads ${yt.stored()}`);
           if (document.querySelector("style[data-sso-priming]")) throw new Error("the caption box is still hidden");
-          const listed = await listen({ type: "sso:pageSubtitles" });
-          if (!/[?&]pot=PRIMED/.test(listed.tracks[0].url)) throw new Error(`the track reads ${listed.tracks[0].url}`);
+          const listed = await yt.tell({ type: "sso:pageSubtitles" });
+          if (!/[?&]pot=PRIMED-primeMe0001/.test(listed.tracks[0].url)) throw new Error(`the track reads ${listed.tracks[0].url}`);
+          // Asked about a video the list has moved on from, nothing is touched.
+          const other = await Promise.race([yt.tell({ type: "sso:primeCaptions", titleId: "anotherOne1" }), sleep(3000)]);
+          if (other?.ok !== false || yt.seen.toggles !== 2) throw new Error(`for another video: ${JSON.stringify(other)}, ${yt.seen.toggles} toggles`);
         } finally {
-          flexy.remove();
-          player.remove();
-          delete window.ytInitialPlayerResponse;
-          localStorage.removeItem("yt-player-sticky-caption");
-          await pageCarriesNothing();
+          await yt.gone();
+        }
+      });
+
+      check("a YouTube player whose captions are already on is asked to reload them, not switched", async () => {
+        /* An extension installed under an open tab never heard the player's
+         * request, and "turn the captions on" is no advice when they are on. */
+        const video = "primeMe0002";
+        const yt = await youTubePlayer(video, { on: true });
+        try {
+          const before = yt.stored();
+          const answer = await Promise.race([yt.tell({ type: "sso:primeCaptions", titleId: video }), sleep(8000)]);
+          if (!answer?.ok) throw new Error(`answered ${JSON.stringify(answer)}`);
+          if (!yt.seen.on || yt.seen.toggles !== 0 || yt.seen.reloads !== 1) throw new Error(JSON.stringify(yt.seen));
+          if (yt.stored() !== before) throw new Error(`the stored choice reads ${yt.stored()}`);
+        } finally {
+          await yt.gone();
+        }
+      });
+
+      check("captions the viewer asks for while the player is being primed stay on", async () => {
+        const video = "primeMe0003";
+        const yt = await youTubePlayer(video);
+        try {
+          const asking = yt.tell({ type: "sso:primeCaptions", titleId: video });
+          await sleep(40);
+          if (!yt.seen.on) throw new Error("the prime had not begun");
+          document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true }));
+          const answer = await Promise.race([asking, sleep(8000)]);
+          if (!answer?.ok) throw new Error(`answered ${JSON.stringify(answer)}`);
+          if (!yt.seen.on) throw new Error("switched off behind the viewer's press");
+          if (!/true/.test(yt.stored() || "")) throw new Error(`the stored choice was put back: ${yt.stored()}`);
+          if (document.querySelector("style[data-sso-priming]")) throw new Error("the caption box is still hidden");
+        } finally {
+          await yt.gone();
         }
       });
 

@@ -221,38 +221,70 @@
         player.getVideoData?.()?.video_id === video,
     );
 
+  const proofArrives = async (video) => {
+    for (let waited = 0; !proofs.has(video) && waited < PRIME_LIMIT_MS; waited += 100) {
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    return proofs.has(video);
+  };
+
   const prime = async (video) => {
     const player = playerFor(video);
-    // Captions already on means the player has asked, or will by itself.
-    if (proofs.has(video) || !player || player.isSubtitlesOn()) return proofs.has(video);
+    if (proofs.has(video) || !player) return proofs.has(video);
+    /* Captions on and no token: the player asked before this script could
+     * hear it, which is what an extension installed under an open tab finds.
+     * Told to reload them it asks again, and nothing the viewer set changes.
+     * Measured 2026-11-30: one request, captions still on. */
+    if (player.isSubtitlesOn()) {
+      player.setOption?.("captions", "reload", true);
+      return proofArrives(video);
+    }
     const saved = captionChoices();
     const hidden = document.createElement("style");
     hidden.dataset.ssoPriming = "";
     hidden.textContent = ".ytp-caption-window-container { visibility: hidden !important }";
     document.documentElement.append(hidden);
+    /* The viewer pressing for captions while this runs sees none, because the
+     * box is hidden, and would have them switched off again behind the press.
+     * A press of the caption key or button during it is a wish for captions,
+     * and is left standing. */
+    let asked = false;
+    const noteViewer = (event) => {
+      if (event.type === "keydown" ? String(event.key).toLowerCase() === "c" : Boolean(event.target?.closest?.(".ytp-subtitles-button"))) asked = true;
+    };
+    document.addEventListener("keydown", noteViewer, true);
+    document.addEventListener("click", noteViewer, true);
     try {
       player.toggleSubtitles();
-      for (let waited = 0; !proofs.has(video) && waited < PRIME_LIMIT_MS; waited += 100) {
-        await new Promise((resolve) => setTimeout(resolve, 100));
-      }
+      await proofArrives(video);
     } finally {
-      if (player.isSubtitlesOn()) player.toggleSubtitles();
-      restoreChoices(saved);
+      document.removeEventListener("keydown", noteViewer, true);
+      document.removeEventListener("click", noteViewer, true);
+      if (asked) {
+        if (!player.isSubtitlesOn()) player.toggleSubtitles();
+      } else {
+        if (player.isSubtitlesOn()) player.toggleSubtitles();
+        restoreChoices(saved);
+      }
       hidden.remove();
     }
     return proofs.has(video);
   };
 
-  let priming = null;
+  /* One prime per video at a time: two tracks fetched at once ask twice and
+   * one toggle answers both. Per video, because the answer for one was being
+   * handed to the next when the viewer moved on meanwhile. */
+  const priming = new Map();
   window.addEventListener("message", (event) => {
     if (event.source !== window || event.data?.source !== MARK) return;
     if (event.data.type === "prime") {
       const video = String(event.data.video || "");
-      // Two tracks fetched at once ask twice; one toggle answers both.
-      priming ||= prime(video).catch(() => false).finally(() => {
-        priming = null;
-      });
-      priming.then((ok) => post({ type: "primed", video, ok }));
+      let going = priming.get(video);
+      if (!going) {
+        going = prime(video).catch(() => false).finally(() => priming.delete(video));
+        priming.set(video, going);
+      }
+      going.then((ok) => post({ type: "primed", video, ok }));
       return;
     }
     if (event.data.type !== "ask") return;

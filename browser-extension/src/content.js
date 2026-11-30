@@ -1400,23 +1400,27 @@
    * which the player makes when it shows captions. The worker asks for that
    * after an empty answer; the ear does it. See prime in sites/youtube.js. */
   const PRIME_ANSWER_MS = 6000;
-  let primeAnswered = null;
-  let primePending = null;
-  function primeCaptions() {
-    const video = pageSubtitles?.titleId;
-    if (!video) return Promise.resolve(false);
-    primePending ||= new Promise((resolve) => {
-      const done = (ok) => {
-        clearTimeout(timer);
-        primeAnswered = null;
-        primePending = null;
-        resolve(ok);
-      };
-      const timer = setTimeout(() => done(false), PRIME_ANSWER_MS);
-      primeAnswered = (data) => data.video === video && done(Boolean(data.ok));
+  /* By video. The worker names the one whose file came back empty; a list
+   * that has moved on to the next video is not primed for the last one, and
+   * a prime still out for one video is not the answer for another. */
+  const primes = new Map();
+  function primeCaptions(video) {
+    if (!video || pageSubtitles?.titleId !== video) return Promise.resolve(false);
+    let going = primes.get(video);
+    if (!going) {
+      going = {};
+      going.promise = new Promise((resolve) => {
+        const timer = setTimeout(() => going.done(false), PRIME_ANSWER_MS);
+        going.done = (ok) => {
+          clearTimeout(timer);
+          primes.delete(video);
+          resolve(ok);
+        };
+      });
+      primes.set(video, going);
       window.postMessage({ source: PAGE_SUBTITLE_SOURCE, type: "prime", video }, "*");
-    });
-    return primePending;
+    }
+    return going.promise;
   }
 
   function onPageSubtitles(event) {
@@ -1436,7 +1440,7 @@
       return;
     }
     if (data.type === "primed") {
-      primeAnswered?.(data);
+      primes.get(String(data.video || ""))?.done(Boolean(data.ok));
       return;
     }
     if (data.type !== "tracks") return;
@@ -9064,7 +9068,7 @@
         return false;
 
       case "sso:primeCaptions":
-        primeCaptions().then((ok) => sendResponse({ ok }));
+        primeCaptions(String(message.titleId || "")).then((ok) => sendResponse({ ok }));
         return true;
 
       case "sso:attach":

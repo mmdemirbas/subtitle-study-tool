@@ -2324,14 +2324,25 @@ Short stamp
     pageSubtitlesReply = () => ({ site: "YouTube", titleId: "x", tracks: [{ ...track("en", "subtitle", sentToTab.some((m) => m.type === "sso:primeCaptions") ? withToken : bare), id: "page:x:en:subtitle", format: "vtt" }] });
     sentToTab.length = 0;
     const got = await ask({ type: "sso:daemon", op: "fetch", args: { fileId: "page:x:en:subtitle" } }, sender);
+    const primes = sentToTab.filter((m) => m.type === "sso:primeCaptions");
     t("a file refused for want of a token is asked for again after the player made one",
-      got?.cues?.[0]?.text === "Hello" && sentToTab.filter((m) => m.type === "sso:primeCaptions").length === 1, JSON.stringify(got));
+      got?.cues?.[0]?.text === "Hello" && primes.length === 1 && primes[0].message.titleId === "x",
+      JSON.stringify({ got, primes: primes.map((m) => m.message) }));
     pageFiles = { [bare]: "" };
     pageSubtitlesReply = () => ({ site: "YouTube", titleId: "x", tracks: [{ ...track("en", "subtitle", bare), id: "page:x:en:subtitle", format: "vtt" }] });
     sentToTab.length = 0;
     const still = await ask({ type: "sso:daemon", op: "fetch", args: { fileId: "page:x:en:subtitle" } }, sender);
     t("and asked for only once when the player still has none",
       /turn the player's own captions on/.test(still?.error || "") && sentToTab.filter((m) => m.type === "sso:primeCaptions").length === 1, JSON.stringify(still));
+    pageFiles = { [bare]: "" };
+    // Another site's empty file is nothing a YouTube player can help with.
+    const elsewhere = "https://cdn.tabii.example/subs/tr.vtt";
+    pageFiles = { [elsewhere]: "" };
+    pageSubtitlesReply = () => ({ site: "tabii", titleId: "9", tracks: [{ ...track("tr", "subtitle", elsewhere), id: "page:9:tr:subtitle", format: "vtt" }] });
+    sentToTab.length = 0;
+    const other = await ask({ type: "sso:daemon", op: "fetch", args: { fileId: "page:9:tr:subtitle" } }, sender);
+    t("an empty file from any other site asks no player for anything",
+      Boolean(other?.error) && !sentToTab.some((m) => m.type === "sso:primeCaptions"), JSON.stringify({ other, sent: sentToTab.map((m) => m.type) }));
     pageFiles = { [bare]: "" };
   }
   /* Asked for with the player's token, the captions are already on, and
