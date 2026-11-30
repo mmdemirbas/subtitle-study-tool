@@ -816,6 +816,39 @@
         }
       });
 
+      check("two stores that already agree are found to agree without reading a subtitle", async () => {
+        /* Every worker that wakes converges, and nearly every time there is
+         * nothing to move. Finding that out used to read every record in the
+         * store, bytes included. */
+        await setDaemon(false);
+        daemonCache.set(98, {
+          file_id: 98,
+          content: base64(SRT),
+          meta: { imdb_id: "tt998", language: "en", movie_name: "Agreeing" },
+        });
+        await setDaemon(true);
+        await provider.syncNow();
+        const held = (await cache.listMeta()).find((item) => item.file_id === 98);
+        if (!held) throw new Error("setup: the daemon's file was not copied here");
+        // A write, so that nothing about the store is still in memory - which
+        // is how a worker that has just woken finds it.
+        const record = await cache.getSubtitle(held.file_id);
+        await cache.importSubtitle(record.file_id, record.bytes, record.meta);
+        const real = IDBObjectStore.prototype.getAll;
+        let whole = 0;
+        IDBObjectStore.prototype.getAll = function (...args) {
+          if (this.name === "subtitles") whole += 1;
+          return real.apply(this, args);
+        };
+        let moved;
+        try {
+          moved = await provider.syncNow();
+        } finally {
+          IDBObjectStore.prototype.getAll = real;
+        }
+        if (whole) throw new Error(`the whole store was read ${whole} time(s) to move ${JSON.stringify(moved)}`);
+      });
+
       check("clearing while a convergence is running does not refill the cache", async () => {
         /* The daemon coming up starts a convergence, and a convergence copies
          * the daemon's files in. The clear ran on top of one already in

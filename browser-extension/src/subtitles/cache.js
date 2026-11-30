@@ -186,6 +186,11 @@ function forgetMetaIndex() {
   metaIndex = null;
 }
 
+/** Which subtitles are held, and nothing about them: no record is read. */
+export async function listIds() {
+  return (await read(SUBTITLES, (store) => store.getAllKeys())) || [];
+}
+
 /** `[{file_id, meta}]`, newest first. No bytes. */
 export async function listMeta() {
   const map = await metaMap();
