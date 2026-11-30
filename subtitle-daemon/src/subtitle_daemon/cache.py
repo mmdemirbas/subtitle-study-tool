@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 import time
 from dataclasses import dataclass
 from pathlib import Path
@@ -44,7 +45,11 @@ def _replace(path: Path, payload: bytes) -> None:
     The temporary name sits in the same directory so the rename stays on one
     filesystem, which is what makes it atomic.
     """
-    temporary = path.with_name(f"{path.name}.writing")
+    # A name of this thread's own. Under one shared name two requests storing
+    # the same entry at once - the next episode warmed while this one is
+    # searched - wrote the same temporary file, the first rename took it, and
+    # the second raised FileNotFoundError out of /search.
+    temporary = path.with_name(f"{path.name}.{os.getpid()}-{threading.get_ident()}.writing")
     temporary.write_bytes(payload)
     os.replace(temporary, path)
 

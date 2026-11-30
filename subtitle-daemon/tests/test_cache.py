@@ -6,6 +6,7 @@ tests are mostly about not spending one twice for the same thing.
 
 from __future__ import annotations
 
+import threading
 import time
 from pathlib import Path
 
@@ -242,4 +243,27 @@ def test_the_title_index_is_kept_a_week_and_forgotten_with_the_searches(tmp_path
     monkeypatch.undo()
     cache.clear_searches()
     assert cache.get_features("The Matrix") is None
+
+
+def test_the_same_entry_stored_from_several_threads_at_once_is_stored(tmp_path: Path) -> None:
+    """The server answers on a thread per request, and two searches can end
+    in the same entry."""
+    cache = Cache(tmp_path)
+    failed: list[BaseException] = []
+
+    def store() -> None:
+        try:
+            for _ in range(150):
+                cache.put_search("k", {"results": [{"file_id": 1}]})
+        except BaseException as err:  # noqa: BLE001 - whatever it is, the test reports it
+            failed.append(err)
+
+    threads = [threading.Thread(target=store) for _ in range(8)]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert failed == []
+    assert cache.get_search("k") == {"results": [{"file_id": 1}]}
+    assert [p.name for p in tmp_path.rglob("*.writing")] == []
 
