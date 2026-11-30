@@ -899,14 +899,17 @@ something the worker's plain GET did not send. A tabii `pageFetch` refusing
   video. They gather by day (8 of 8 came on 10-30, 0 of 8 on 11-05 and on
   11-11, 4 of 24 on 11-27) and by how much had been asked for (no YouTube
   file asked for in the hour before: 9 came, 3 empty; ten or more: 4 and
-  15), and not by language, by the token's age or by `exp=xpe`. Nothing
-  recorded whether the PLAYER was being served in those minutes, so the ear
+  15). Language, the token's age and `exp=xpe` separate less: with `exp=xpe`
+  on the list 16 of 52 came, without it 21 of 41. Nothing recorded whether
+  the PLAYER was being served in those minutes, so the ear
   now writes a `playerCaptions` line for the player's own caption request:
   status, size, how it was made, and the names of the parameters it carried
   (no values). A size there beside an empty `pageFetch` for the same video
   means the worker's request lacks something, and `names` says what; two
-  empties mean YouTube was serving nobody. Read those before changing the
-  fetch.
+  empties mean YouTube was serving nobody. `node
+  tools/measure-youtube-captions.mjs` prints every figure here from the log
+  and sets the player's answer beside the worker's. Read that before
+  changing the fetch.
 
 **`inject()` re-injects the ears too.** The content scripts go into every
 frame from `content_scripts[0]`; every further entry with `world: "MAIN"` goes
