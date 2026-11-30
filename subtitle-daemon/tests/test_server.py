@@ -1489,3 +1489,25 @@ def test_a_title_the_index_did_not_hold_is_asked_about_again(http) -> None:
     _get(base, "/search?title=Brand+New+Film&languages=tr")
     assert stub.feature_lookups == 2
 
+
+def test_a_film_with_no_subtitles_yet_is_asked_about_again_once_a_search_would_be(
+    http, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """A kept answer keeps a new film's count at zero; see _count_decides."""
+    base, stub = http
+    stub.feature_list = [Feature("31000001", "Brand New Film", 2026, "Movie", 0, {})]
+    _get(base, "/search?title=Brand+New+Film+2026&languages=en")
+    _get(base, "/search?title=Brand+New+Film+2026&languages=tr")
+    assert stub.feature_lookups == 1  # within the six hours a search is believed
+
+    later = time.time() + 7 * 60 * 60
+    monkeypatch.setattr(time, "time", lambda: later)
+    stub.feature_list = [Feature("31000001", "Brand New Film", 2026, "Movie", 4, {"en": 4})]
+    _status, found = _get(base, "/search?title=Brand+New+Film+2026&languages=en")
+    assert stub.feature_lookups == 2
+    assert (found.get("resolved") or {}).get("imdb_id") == "31000001", found.get("resolved")
+
+    # And one whose subtitles are there is still believed for the week.
+    _get(base, "/search?title=Brand+New+Film+2026&languages=de")
+    assert stub.feature_lookups == 2
+

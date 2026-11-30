@@ -253,9 +253,14 @@ class Cache:
         envelope = self._read_fresh(self._search_path(key), SEARCH_TTL_SECONDS)
         return envelope if isinstance(envelope, dict) else None
 
-    def get_features(self, query: str) -> list[dict[str, object]] | None:
-        """The title index's entries for these words, or None if not held."""
-        rows = self._read_fresh(self._features_path(query), FEATURES_TTL_SECONDS)
+    def get_features(
+        self, query: str, *, within: float = FEATURES_TTL_SECONDS
+    ) -> list[dict[str, object]] | None:
+        """The title index's entries for these words, or None if not held.
+
+        `within` asks for a younger answer than the week one is kept for.
+        """
+        rows = self._read_fresh(self._features_path(query), within)
         return rows if isinstance(rows, list) else None
 
     def put_features(self, query: str, rows: list[dict[str, object]]) -> None:

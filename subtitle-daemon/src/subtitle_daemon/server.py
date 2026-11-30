@@ -36,7 +36,7 @@ from typing import Any
 from urllib.parse import parse_qs, urlparse
 
 from . import matching, subtitles, titles
-from .cache import Cache
+from .cache import SEARCH_TTL_SECONDS, Cache
 from .config import CACHE_DIR, LOG_DIR, Config
 from .lookups import Lookups
 from .opensubtitles import Client, Feature, OpenSubtitlesError, QuotaExceededError
@@ -722,16 +722,16 @@ class Service:
                 break
         return found, resolved, rivals
 
-    def _features(self, query: str) -> list[Feature]:
-        """The title index for these words, from disk when asked within a week.
+    def _features(self, query: str, *, fresh: bool = False) -> tuple[list[Feature], bool]:
+        """The title index for these words, and whether it came from disk.
 
-        An empty answer is not kept: a film newly added to the index is the one
-        whose next search matters.
+        From disk when asked within a week. An empty answer is not kept: a film
+        newly added to the index is the one whose next search matters.
         """
-        held = self.cache.get_features(query)
+        held = None if fresh else self.cache.get_features(query)
         if held is not None:
             try:
-                return [Feature(**row) for row in held]
+                return [Feature(**row) for row in held], True
             except TypeError:
                 pass  # written by another shape of Feature; ask again
         client = self.client
@@ -739,7 +739,7 @@ class Service:
         found = client.features(query)
         if found:
             self.cache.put_features(query, [asdict(feature) for feature in found])
-        return found
+        return found, False
 
     def _pick_feature(
         self, query: str, year: int | None, *, want_series: bool
@@ -761,7 +761,18 @@ class Service:
         assert client is not None
 
         try:
-            candidates = self._features(query)
+            candidates, held = self._features(query)
+            # A kept answer keeps its subtitle counts, and a film's count is
+            # zero in its first days in the index. Read from a week-old answer
+            # that film stays "not here" long after its subtitles arrived. So
+            # where an entry without subtitles matches as well as the best one
+            # with them, the answer is believed only as long as a search is.
+            if (
+                held
+                and _count_decides(candidates, query, year, want_series=want_series)
+                and self.cache.get_features(query, within=SEARCH_TTL_SECONDS) is None
+            ):
+                candidates, _ = self._features(query, fresh=True)
         except OpenSubtitlesError as err:
             # No answer at all is not "the index could not help". The search
             # that would follow goes to the same host, so it waits out the same
@@ -1281,6 +1292,29 @@ class _Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(raw)
         self._note_slow()
+
+
+def _count_decides(
+    candidates: list[Feature], query: str, year: int | None, *, want_series: bool
+) -> bool:
+    """Whether an entry with no subtitles is as good a match as any with some.
+
+    Then the count is what keeps it from being the answer, or from being named
+    as a rival, and a count is the one thing in the index that moves.
+    """
+
+    def identity(feature: Feature) -> tuple[float, int, int]:
+        return (
+            round(matching.score(query, feature.title), 1),
+            _type_agreement(feature, want_series=want_series),
+            _year_agreement(feature.year, year),
+        )
+
+    empty = [identity(feature) for feature in candidates if feature.total_subtitles <= 0]
+    if not empty:
+        return False
+    filled = [identity(feature) for feature in candidates if feature.total_subtitles > 0]
+    return not filled or max(empty) >= max(filled)
 
 
 def _type_agreement(feature: Any, *, want_series: bool) -> int:
