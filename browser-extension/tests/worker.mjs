@@ -3164,6 +3164,28 @@ Short stamp
     const line = [...posted.flatMap((p) => p.entries), ...(await trace.entries())].find((e) => e.kind === "timing" && e.query === "Stalled");
     t("a search says how long the worker's timers stopped while it waited",
       line?.daemonMs === 40 && line.stallMs >= 33000, JSON.stringify(line));
+    /* And the other half, which is what the number is for: a daemon that was
+     * simply slow, with the timers running all the while, is not a stall. */
+    Date.now = realNow;
+    daemonAnswers = (url) => {
+      if (url.endsWith("/health")) return { default_languages: ["en"], has_api_key: true };
+      return null;
+    };
+    const stubbedFetch = globalThis.fetch;
+    globalThis.fetch = async (url, options) => {
+      if (!String(url).includes("/search")) return stubbedFetch(url, options);
+      await new Promise((resolve) => setTimeout(resolve, 2300));
+      return { ok: true, status: 200, json: async () => ({ used: { query: "Slow" }, results: [], took_ms: 2290 }) };
+    };
+    try {
+      await ask({ type: "sso:daemon", op: "search", args: { query: "Slow" } }, sender);
+    } finally {
+      globalThis.fetch = stubbedFetch;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const slow = (await trace.entries()).concat(posted.flatMap((p) => p.entries)).find((e) => e.kind === "timing" && e.query === "Slow");
+    t("and a search the daemon was slow with, timers running, is not called a stall",
+      slow?.callMs >= 2200 && slow.stallMs < 1200, JSON.stringify(slow));
   } finally {
     Date.now = realNow;
     daemonAnswers = null;
