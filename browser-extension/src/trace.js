@@ -379,6 +379,10 @@ async function toDaemon(log) {
     await noteDaemon(true);
     return { ok: true, bytes: text.length, file: said.file };
   } catch (error) {
+    /* Late is not absent. A send that ran out of time found something
+     * listening, and the mark on the icon, with its alarm, is for a daemon
+     * that is gone. */
+    if (error?.name === "TimeoutError") return { ok: false, reason: `the daemon did not take the log within ${POST_LIMIT_MS / 1000}s` };
     await noteDaemon(false);
     return { ok: false, reason: `daemon not running (${error?.message || error})` };
   }

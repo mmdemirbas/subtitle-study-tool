@@ -3086,6 +3086,11 @@ Short stamp
   AbortSignal.timeout = () => realTimeout.call(AbortSignal, 50);
   const awake = setInterval(() => {}, 1000);
   try {
+    // Seen answering first, so that what the late send leaves behind can be told.
+    daemonUp = true;
+    await trace.record("panel", { open: true });
+    await trace.flush();
+    const before = store["sso:daemonPresence"]?.up;
     globalThis.fetch = async (url, options) =>
       String(url).includes("/log")
         ? new Promise((_resolve, reject) => options?.signal?.addEventListener("abort", () => reject(options.signal.reason)))
@@ -3093,6 +3098,9 @@ Short stamp
     await trace.record("panel", { open: true });
     const answer = await Promise.race([trace.flush(), new Promise((r) => setTimeout(() => r("hung"), 2000))]);
     t("a send the daemon never answers is given up on", answer !== "hung" && answer.held > 0, JSON.stringify(answer));
+    t("and a daemon that was late with the log is not marked as gone",
+      before === true && store["sso:daemonPresence"]?.up === true && badge.text === "",
+      `before ${before}, after ${JSON.stringify(store["sso:daemonPresence"])}, badge "${badge.text}"`);
   } finally {
     clearInterval(awake);
     globalThis.fetch = stubbed;
