@@ -248,9 +248,12 @@ Turkish from the same source, both timed to the frame, with nothing to line up
 and no episode to guess. Prime Video and tabii are verified on live playbacks
 (tabii's Turkish subtitle for a foreign film; its own Turkish films carry
 none). YouTube's list is verified; its files need the player's own proof-of-origin token, which
-the extension takes off the player's first caption request - so **turn the
-player's captions on once** and every language is fetchable, and until then the
-attach says so. Netflix and Disney+ are built from the sources of the
+the extension takes off the player's own caption request. With captions off
+the player makes none, so the extension asks it for one (below). If a file
+still comes back empty the attach says so, and **turning the player's captions
+on once** is the thing to try. YouTube's automatic captions come back empty on
+some days even with the token - 56 of 93 in a month of use - and the panel
+says that apart; the cause is not known. Netflix and Disney+ are built from the sources of the
 extensions that download from them and wait on a playback nobody here can do.
 The ear for tabii and Disney+ reads a DASH or HLS manifest or an API answer
 naming subtitle files. On tabii and Disney+ the

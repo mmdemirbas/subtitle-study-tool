@@ -48,7 +48,7 @@ Tick all three certifications.
 ```text
 No companion program is needed. The repository has an optional local daemon; the extension works fully without it, and nothing in this test uses it.
 
-A. Without any key: open a public YouTube video longer than a minute that has captions. Turn the player's captions on once (YouTube requires this before its files can be read). Open the panel with Ctrl+Shift+K (Mac: Command+Shift+K) or the CC button that appears over the video, and choose one of the video's own subtitles in Find.
+A. Without any key: open a public YouTube video longer than a minute that has captions. Turn the player's captions on once (YouTube gives its caption files only to a player that has asked for them; the extension asks the player itself when they are off, and turning them on by hand is the sure way). Open the panel with Ctrl+Shift+K (Mac: Command+Shift+K) or the CC button that appears over the video, and choose one of the video's own subtitles in Find.
 B. With search: paste this OpenSubtitles test key in the extension's options: <PASTE A TEST KEY HERE, NEVER COMMIT IT>. Play any page with a video, open the panel, type a film title in Find and attach a result.
 C. Study mode: in the panel, switch study on. Rare words are underlined and explained; Save keeps one; the options page lists it and exports TSV.
 ```

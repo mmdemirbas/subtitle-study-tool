@@ -1,6 +1,6 @@
 # Subtitle Overlay privacy policy
 
-Last updated: 29 November 2026. Turkish below.
+Last updated: 30 November 2026. Turkish below.
 
 Subtitle Overlay is a browser extension that puts subtitles on a video in your
 tab and keeps the words you choose. Its developer runs no server for it and
@@ -26,7 +26,8 @@ address. These services handle what they receive under their own policies.
 - Subtitle tracks of the page. On YouTube, Prime Video, Netflix, Disney+ and
   tabii, the extension reads the list of subtitle files from what the site's
   player receives. On YouTube it reuses the token the player itself sends with
-  its caption request.
+  its caption request. When the player has sent none, the extension asks it to
+  show captions for a moment, hidden, and then puts your caption setting back.
 - The sound of the film, only to line a subtitle up with the speech. It is
   analysed on your device. It is not recorded, stored or sent. Where the sound
   of the tab is needed, the browser lets the extension hear it only after you
@@ -63,7 +64,7 @@ Questions: https://github.com/mmdemirbas/subtitle-study-tool/issues
 
 # Subtitle Overlay gizlilik politikası
 
-Son güncelleme: 29 Kasım 2026.
+Son güncelleme: 30 Kasım 2026.
 
 Subtitle Overlay, sekmenizdeki videoya altyazı koyan ve seçtiğiniz sözcükleri
 saklayan bir tarayıcı eklentisidir. Geliştiricinin bu eklenti için sunucusu
@@ -89,7 +90,9 @@ hizmetler aldıkları veriyi kendi politikalarına göre işler.
 - Sayfanın altyazıları. YouTube, Prime Video, Netflix, Disney+ ve tabii'de
   eklenti, altyazı dosyalarının listesini sitenin oynatıcısına gelen yanıttan
   okur. YouTube'da oynatıcının kendi altyazı isteğinde gönderdiği belirteci
-  yeniden kullanır.
+  yeniden kullanır. Oynatıcı böyle bir istek göndermemişse eklenti ondan
+  altyazıyı kısa bir an, görünmeden açmasını ister, sonra altyazı ayarınızı
+  eski hâline getirir.
 - Filmin sesi, yalnızca altyazıyı konuşmayla hizalamak için. Cihazınızda
   incelenir; kaydedilmez, saklanmaz, gönderilmez. Sekmenin sesi gerektiğinde
   tarayıcı, ancak o sekmede eklentinin düğmesine ya da bir kısayoluna
