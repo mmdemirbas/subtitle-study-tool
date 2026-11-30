@@ -36,9 +36,10 @@
  *
  * The token belongs to a video (yt-dlp, `youtube/pot/utils.py`, read
  * 2026-11-28: a subtitle token is bound to the video id), so it is kept by
- * the video its request named. It was one for the whole page, and every video
- * after the first went out with the first one's - in the running log from
- * 2026-11-11 to 11-28, 34 empty files were asked for with a token. */
+ * the video its request named. It was one for the whole page, replaced only
+ * when a player made a caption request, so a video watched with captions off
+ * went out with the token of the last one watched with them on - in the
+ * running log to 2026-11-28, 59 empty files were asked for with a token. */
 (() => {
   const MARK = "sso-ear";
   if (window.__ssoYouTubeHooked) return;
@@ -127,7 +128,11 @@
     const tracks = tracksIn(response);
     let needsProof = false;
     try {
-      needsProof = tracks.some((track) => /^(xpe|xpv)$/.test(new URL(track.baseUrl, location.href).searchParams.get("exp") || ""));
+      // `exp` is a list: the player's own request on 2026-11-29 read
+      // `exp=xwmhp,xpe`, which a test for the whole value called "no-exp".
+      needsProof = tracks.some((track) =>
+        (new URL(track.baseUrl, location.href).searchParams.get("exp") || "").split(",").some((one) => one === "xpe" || one === "xpv"),
+      );
     } catch {
       // A URL the player could fetch parses.
     }
@@ -158,15 +163,16 @@
 
   /* What the player's own caption request was answered with: the status, the
    * size, and the NAMES of what the request carried - never a value. Written
-   * down because a file asked for with the player's token still came back
-   * empty: 56 of the 93 automatic captions asked for that way in the running
-   * log from 2026-10-25 to 11-28, each an HTTP 200 with nothing in it, and
-   * the same file asked for again 2 to 64 seconds later was empty 17 times
-   * in 17. Nothing recorded whether the player itself was being served in
-   * those minutes. A `playerCaptions` line with a size beside a `pageFetch`
-   * with none says the difference is in the worker's request, and `names`
-   * says what the worker's lacks; two empties say YouTube was serving nobody.
-   * One line per video, track and outcome. */
+   * down because 59 files in the running log to 2026-11-28 came back empty
+   * though their request carried a token, and the log cannot say why. Most
+   * are probably the token of another video, which is how it was kept until
+   * that day (see the top of this file); but nothing recorded whose token a
+   * request carried, or whether the player itself was being served. From
+   * here on a `pageFetch` line says `token`, and a `playerCaptions` line with
+   * a size beside a `pageFetch` with none says the difference is in the
+   * worker's request, where `names` says what the worker's lacks; two
+   * empties say YouTube was serving nobody. One line per video, track and
+   * outcome. */
   const answered = new Set();
   const noteAnswer = (url, via, status, size) => {
     let query;

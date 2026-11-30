@@ -173,9 +173,12 @@ async function readTrack(track) {
      * player's proof-of-origin token; see src/sites/youtube.js. */
     /* With the player's token on the URL, turning the captions on is not the
      * answer: 14 of the 134 empty files in the log to 2026-10-25 were asked
-     * for with one, and why YouTube refused those is not known yet. Without
-     * it, the answer is the same for every programme on the site; see
-     * sayForSite in background.js. */
+     * for with one. Until 2026-11-28 that token was the page's, so most of
+     * those were probably asked for with another video's; whether YouTube
+     * refuses a video's own is what the `token` on the pageFetch line and the
+     * playerCaptions line are there to show. Without a token, the answer is
+     * the same for every programme on the site; see sayForSite in
+     * background.js. */
     if (/[?&]pot=/.test(track.url)) throw new Error("YouTube sent an empty caption file even with the player's own token - pick a subtitle in the panel instead");
     throw Object.assign(new Error("The page sent an empty file - turn the player's own captions on once, then try again"), {
       sameForSite: true,

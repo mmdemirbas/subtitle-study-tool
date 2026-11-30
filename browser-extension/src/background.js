@@ -1083,11 +1083,18 @@ async function fetchPageSubtitle(tabId, frameId, fileId, { primed = false } = {}
   const own = tabId != null ? await send(tabId, frameId, { type: "sso:pageSubtitles", languages: translatedInto ? [translatedInto] : [] }) : null;
   const track = own?.tracks?.find((candidate) => candidate.id === fileId);
   if (!track) return { error: "The page no longer offers that subtitle - play the video and try again" };
+  /* Whether a YouTube file was asked for with the player's token: yes or no,
+   * never the token. The list's own `pot` mark is written when a list is
+   * first seen, which is before the token arrives, and until 2026-11-28 the
+   * token was the page's and not the video's - so of the 59 files in the log
+   * that came back empty "even with the token", nothing can say how many went
+   * out with another video's. */
+  const token = /\/api\/timedtext\b/.test(track.url || "") ? /[?&]pot=/.test(track.url) : undefined;
   let read;
   try {
     read = await readPageTrack(track);
   } catch (error) {
-    trace.record("pageFetch", { fileId, format: track.format || "ttml", error: String(error?.message || error), primed });
+    trace.record("pageFetch", { fileId, format: track.format || "ttml", error: String(error?.message || error), primed, token });
     /* A YouTube video watched with captions off has made no token yet; its
      * player can be asked to, once. See prime in sites/youtube.js. */
     if (error?.needsToken && !primed && (await send(tabId, frameId, { type: "sso:primeCaptions", titleId: own.titleId }))?.ok) {
@@ -1096,7 +1103,7 @@ async function fetchPageSubtitle(tabId, frameId, fileId, { primed = false } = {}
     return { error: String(error?.message || error), sameForSite: Boolean(error?.sameForSite) };
   }
   const rendered = toJson(read.cues);
-  trace.record("pageFetch", { fileId, ...read.note, cueCount: rendered.length });
+  trace.record("pageFetch", { fileId, ...read.note, cueCount: rendered.length, token });
   if (!rendered.length) return { error: "The page's own subtitle file had no lines this could read" };
   return {
     cues: rendered,

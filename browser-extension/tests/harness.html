@@ -13436,7 +13436,7 @@
         document.body.append(flexy, player);
         window.ytInitialPlayerResponse = {
           videoDetails: { videoId: video },
-          captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: `/api/timedtext?v=${video}&exp=xpe`, languageCode: "en", name: { simpleText: "English" } }] } },
+          captions: { playerCaptionsTracklistRenderer: { captionTracks: [{ baseUrl: `/api/timedtext?v=${video}&exp=xwmhp,xpe`, languageCode: "en", name: { simpleText: "English" } }] } },
         };
         const own = () => window.__ssoApi.status().own;
         for (let i = 0; i < 80 && own()?.titleId !== video; i++) await sleep(25);
@@ -13543,6 +13543,19 @@
           if (!second.names.includes("pot") || !second.names.includes("signature")) throw new Error(`names: ${second.names}`);
           const written = JSON.stringify(seen);
           for (const secret of ["PRIMED-", "SECRET-", "SIGNED"]) if (written.includes(secret)) throw new Error(`${secret} reached the log`);
+          // `exp` is a list on the real player (`xwmhp,xpe`), and the list's
+          // shape has to say the token is needed all the same.
+          const shape = await new Promise((resolve) => {
+            const heard = (event) => {
+              if (event.data?.source !== "sso-ear" || event.data.type !== "tracks" || event.data.titleId !== video) return;
+              window.removeEventListener("message", heard);
+              resolve(event.data.shape);
+            };
+            window.addEventListener("message", heard);
+            window.postMessage({ source: "sso-ear", type: "ask" }, "*");
+            setTimeout(() => resolve(null), 3000);
+          });
+          if (!shape?.includes("exp=xpe") || !shape.includes("pot")) throw new Error(`the list's shape reads ${JSON.stringify(shape)}`);
         } finally {
           await yt.gone();
         }

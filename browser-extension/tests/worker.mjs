@@ -2353,6 +2353,18 @@ Short stamp
   t("an empty answer to a request that carried the token does not tell the reader to turn captions on",
     /even with the player's own token/.test(refused?.error || "") && !/turn the player's own captions on/.test(refused?.error || "") && !refused?.sameForSite,
     JSON.stringify(refused));
+  {
+    /* The list's `pot` mark is written when a list is first seen, before the
+     * token arrives, so nothing in the log said what a fetch went out with. */
+    const fetched = (await log.entries()).filter((e) => e.kind === "pageFetch");
+    const youtube = fetched.filter((e) => e.fileId === "page:x:en:subtitle");
+    const elsewhere = fetched.filter((e) => e.fileId === "page:9:tr:subtitle").pop();
+    t("a YouTube fetch says whether it carried the token, as yes or no, and no other site's says anything",
+      youtube.at(-1)?.token === true && Boolean(youtube.at(-1)?.error) &&
+        youtube.some((e) => e.token === false && e.error) && youtube.some((e) => e.token === true && e.cueCount === 1) &&
+        elsewhere && elsewhere.token === undefined && !/"token"/.test(JSON.stringify(elsewhere)) && !/pot=|potc=/.test(JSON.stringify(fetched)),
+      JSON.stringify(fetched.slice(-6)));
+  }
 
   /* Said once a session for the site, to the runs nobody pressed for: in six
    * weeks of the log YouTube showed that message 134 times, one for nearly

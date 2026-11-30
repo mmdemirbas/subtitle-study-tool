@@ -251,9 +251,10 @@ none). YouTube's list is verified; its files need the player's own proof-of-orig
 the extension takes off the player's own caption request. With captions off
 the player makes none, so the extension asks it for one (below). If a file
 still comes back empty the attach says so, and **turning the player's captions
-on once** is the thing to try. YouTube's automatic captions come back empty on
-some days even with the token - 56 of 93 in a month of use - and the panel
-says that apart; the cause is not known. Netflix and Disney+ are built from the sources of the
+on once** is the thing to try. A file can also come back empty with a token on
+the request, and the panel says that apart: 59 times up to 28 November, when
+the token sent could be another video's, which YouTube refuses. Whether it
+still happens with the video's own is not known yet. Netflix and Disney+ are built from the sources of the
 extensions that download from them and wait on a playback nobody here can do.
 The ear for tabii and Disney+ reads a DASH or HLS manifest or an API answer
 naming subtitle files. On tabii and Disney+ the

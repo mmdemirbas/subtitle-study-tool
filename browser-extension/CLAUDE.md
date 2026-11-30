@@ -890,26 +890,31 @@ something the worker's plain GET did not send. A tabii `pageFetch` refusing
   own token"), said every time, and why YouTube refuses them is open - the
   zihin node on YouTube's proof-of-origin token carries the counts.
 
-  **What the log says about those, read on 2026-11-30, and what it cannot.**
-  Of 93 automatic captions asked for with the video's own token from
-  2026-10-25 to 11-28, 56 were an HTTP 200 with nothing in it (hand-written
-  captions: 4 of 16). The same file asked for again 2 to 64 seconds later
-  was empty 17 times in 17, so asking twice is not a fix; a file that had
-  come was empty on a later ask 3 times, so it is not a property of the
-  video. They gather by day (8 of 8 came on 10-30, 0 of 8 on 11-05 and on
-  11-11, 4 of 24 on 11-27) and by how much had been asked for (no YouTube
-  file asked for in the hour before: 9 came, 3 empty; ten or more: 4 and
-  15). Language, the token's age and `exp=xpe` separate less: with `exp=xpe`
-  on the list 16 of 52 came, without it 21 of 41. Nothing recorded whether
-  the PLAYER was being served in those minutes, so the ear
-  now writes a `playerCaptions` line for the player's own caption request:
-  status, size, how it was made, and the names of the parameters it carried
-  (no values). A size there beside an empty `pageFetch` for the same video
-  means the worker's request lacks something, and `names` says what; two
-  empties mean YouTube was serving nobody. `node
-  tools/measure-youtube-captions.mjs` prints every figure here from the log
-  and sets the player's answer beside the worker's. Read that before
-  changing the fetch.
+  **What the log says about those, and what it cannot** (read on
+  2026-11-30). 59 files came back empty with a token on the request, 55 of
+  them automatic captions; the message's own wording is exact about that.
+  Asked for again 2 to 64 seconds later the same file was empty 16 times in
+  16, a file that had come was empty on a later ask 3 times, and they gather
+  by day (8 of 8 came on 10-30, 0 of 8 on 11-05 and on 11-11, 4 of 23 on
+  11-27). That is what the token of ANOTHER video looks like, and until
+  2026-11-28 that is what a request often carried: the token was the page's,
+  replaced only when a player made a caption request, so a video watched with
+  captions off went out with the token of the last one watched with them on.
+  The log cannot tell those from YouTube refusing a video's own token.
+  Nothing said whose token a request carried, and the `pot` mark on a
+  `pageSubtitles` line is written when a list is first SEEN, not when a
+  token arrives - so it says `no-pot` for a first video that was fetched with
+  one, and `pot` for every later video of the page. This was read wrongly
+  twice, on 11-29 and on 11-30, as YouTube refusing a valid token three times
+  in four. No file has been asked for with a token since the token became
+  the video's own, so whether any of it outlived that fix is not known.
+  Three things are there to say: `pageFetch` carries `token` (yes or no,
+  YouTube's files only); `playerCaptions` is the player's own caption request
+  (status, size, how it was made, the names of its parameters, no values);
+  and `node tools/measure-youtube-captions.mjs` sets them side by side. An
+  empty file with `token: true` beside a player that was served means the
+  worker's request lacks something, and `names` says what; both empty means
+  YouTube was serving nobody. Read that before changing the fetch.
 
 **`inject()` re-injects the ears too.** The content scripts go into every
 frame from `content_scripts[0]`; every further entry with `world: "MAIN"` goes
