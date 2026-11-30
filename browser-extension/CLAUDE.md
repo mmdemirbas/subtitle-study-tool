@@ -654,9 +654,19 @@ proof-of-origin token (`pot`, `potc=1`, `c=WEB`, made by BotGuard in the
 page), so the ear overhears the player's own `/api/timedtext` requests, takes
 the three parameters off the first that has them, and posts every track's
 URL with them on. Without one the file comes back empty, and the worker then
-asks the player once to show captions (`sso:primeCaptions`, `prime` in the
-ear): toggled on until the player's request goes by and off again, the caption
-box hidden and the viewer's stored choice put back. Only when that fails does
+asks the player once to show captions (`sso:primeCaptions` naming the video,
+`prime` in the ear): toggled on until the player's request goes by and off
+again, the caption box hidden and the viewer's stored choice put back. Three
+things about it were each a defect once. It is **per video**: the worker
+names the video whose file was empty, a list that has moved on is not primed
+for the last one, and a prime out for one video is not the answer for the
+next. Captions **already on** with no token heard - an extension installed
+under an open tab - are not switched: `setOption("captions", "reload", true)`
+makes the player ask again and changes nothing the viewer set. And a press of
+the caption key or button **while it runs** is the viewer asking for captions,
+so they are left on and the stored choice is not put back. Only an
+`/api/timedtext` file is primed for; an empty file from any other site asks
+no player for anything. Only when that fails does
 `page.js`'s "turn the player's own captions on once" reach the reader. `src/sites/netflix.js` wraps `JSON.parse`, because the manifest arrives
 inside an MSL envelope and is decrypted by the player before it is parsed -
 no fetch wrap sees it. A manifest is recognised by `result.movieId` beside
@@ -879,6 +889,24 @@ something the worker's plain GET did not send. A tabii `pageFetch` refusing
   and still came back empty; those are told apart ("even with the player's
   own token"), said every time, and why YouTube refuses them is open - the
   zihin node on YouTube's proof-of-origin token carries the counts.
+
+  **What the log says about those, read on 2026-11-30, and what it cannot.**
+  Of 93 automatic captions asked for with the video's own token from
+  2026-10-25 to 11-28, 56 were an HTTP 200 with nothing in it (hand-written
+  captions: 4 of 16). The same file asked for again 2 to 64 seconds later
+  was empty 17 times in 17, so asking twice is not a fix; a file that had
+  come was empty on a later ask 3 times, so it is not a property of the
+  video. They gather by day (8 of 8 came on 10-30, 0 of 8 on 11-05 and on
+  11-11, 4 of 24 on 11-27) and by how much had been asked for (no YouTube
+  file asked for in the hour before: 9 came, 3 empty; ten or more: 4 and
+  15), and not by language, by the token's age or by `exp=xpe`. Nothing
+  recorded whether the PLAYER was being served in those minutes, so the ear
+  now writes a `playerCaptions` line for the player's own caption request:
+  status, size, how it was made, and the names of the parameters it carried
+  (no values). A size there beside an empty `pageFetch` for the same video
+  means the worker's request lacks something, and `names` says what; two
+  empties mean YouTube was serving nobody. Read those before changing the
+  fetch.
 
 **`inject()` re-injects the ears too.** The content scripts go into every
 frame from `content_scripts[0]`; every further entry with `world: "MAIN"` goes

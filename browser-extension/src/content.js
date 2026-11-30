@@ -1443,6 +1443,23 @@
       primes.get(String(data.video || ""))?.done(Boolean(data.ok));
       return;
     }
+    if (data.type === "captionAnswer") {
+      /* sites/youtube.js: what the player's own caption request was answered
+       * with, to read beside the worker's `pageFetch` for the same video. */
+      trace("playerCaptions", {
+        site,
+        titleId: String(data.video || ""),
+        language: String(data.language || ""),
+        auto: data.auto === true,
+        translated: data.translated === true,
+        format: String(data.format || ""),
+        status: Number(data.status) || 0,
+        size: Number.isFinite(data.size) ? data.size : -1,
+        via: String(data.via || ""),
+        names: Array.isArray(data.names) ? data.names.filter((name) => typeof name === "string").slice(0, 60) : [],
+      });
+      return;
+    }
     if (data.type !== "tracks") return;
     const titleId = String(data.titleId || "");
     const tracks = normaliseTracks(titleId, Array.isArray(data.tracks) ? data.tracks : []);

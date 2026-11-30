@@ -13511,6 +13511,43 @@
         }
       });
 
+      check("what YouTube's player was answered for its own captions is written down, and none of what it sent", async () => {
+        /* A file asked for with the player's token still came back empty, and
+         * nothing said whether the player was being served in that minute. */
+        const video = "answerMe001";
+        const yt = await youTubePlayer(video);
+        const url = (more) => `../tests/fixtures/youtube/api/timedtext?v=${video}&${more}&pot=SECRET-${video}&potc=1&c=WEB&signature=SIGNED`;
+        try {
+          const seen = await tracing(async () => {
+            const answer = await Promise.race([yt.tell({ type: "sso:primeCaptions", titleId: video }), sleep(8000)]);
+            if (!answer?.ok) throw new Error(`answered ${JSON.stringify(answer)}`);
+            // The same track asked for again is the same line, not a second.
+            await new Promise((resolve) => {
+              const xhr = new XMLHttpRequest();
+              xhr.open("GET", `../tests/fixtures/youtube/api/timedtext?v=${video}&lang=en&fmt=vtt&pot=PRIMED-${video}&potc=1&c=WEB`);
+              xhr.onloadend = resolve;
+              xhr.send();
+            });
+            await (await fetch(url("lang=tr&kind=asr&fmt=json3&tlang=de"))).text();
+            await sleep(200);
+          });
+          const lines = seen.filter((a) => a.kind === "playerCaptions").map((a) => a.detail);
+          if (lines.length !== 2) throw new Error(`${lines.length} lines: ${JSON.stringify(lines)}`);
+          const [first, second] = lines;
+          if (first.titleId !== video || first.language !== "en" || first.auto || first.translated || first.format !== "vtt" || first.status !== 200 || !(first.size > 0) || first.via !== "xhr") {
+            throw new Error(`the player's request reads ${JSON.stringify(first)}`);
+          }
+          if (second.language !== "tr" || !second.auto || !second.translated || second.format !== "json3" || second.via !== "fetch" || !(second.size > 0)) {
+            throw new Error(`the fetched one reads ${JSON.stringify(second)}`);
+          }
+          if (!second.names.includes("pot") || !second.names.includes("signature")) throw new Error(`names: ${second.names}`);
+          const written = JSON.stringify(seen);
+          for (const secret of ["PRIMED-", "SECRET-", "SIGNED"]) if (written.includes(secret)) throw new Error(`${secret} reached the log`);
+        } finally {
+          await yt.gone();
+        }
+      });
+
       check("a subtitle being made is not put back once the reader takes it off", async () => {
         /* The follower used to attach its file into the slot it began in
          * whatever had happened there since - taken off, swapped, or the next

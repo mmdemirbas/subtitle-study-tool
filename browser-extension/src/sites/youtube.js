@@ -156,6 +156,43 @@
     show();
   };
 
+  /* What the player's own caption request was answered with: the status, the
+   * size, and the NAMES of what the request carried - never a value. Written
+   * down because a file asked for with the player's token still came back
+   * empty: 56 of the 93 automatic captions asked for that way in the running
+   * log from 2026-10-25 to 11-28, each an HTTP 200 with nothing in it, and
+   * the same file asked for again 2 to 64 seconds later was empty 17 times
+   * in 17. Nothing recorded whether the player itself was being served in
+   * those minutes. A `playerCaptions` line with a size beside a `pageFetch`
+   * with none says the difference is in the worker's request, and `names`
+   * says what the worker's lacks; two empties say YouTube was serving nobody.
+   * One line per video, track and outcome. */
+  const answered = new Set();
+  const noteAnswer = (url, via, status, size) => {
+    let query;
+    try {
+      query = new URL(url, location.href).searchParams;
+    } catch {
+      return;
+    }
+    const video = query.get("v") || currentId();
+    const key = [video, query.get("lang"), query.get("kind"), query.get("tlang"), status, size > 0].join("|");
+    if (!video || answered.has(key)) return;
+    answered.add(key);
+    post({
+      type: "captionAnswer",
+      video,
+      language: query.get("lang") || "",
+      auto: query.get("kind") === "asr",
+      translated: query.has("tlang"),
+      format: query.get("fmt") || "",
+      status,
+      size,
+      via,
+      names: [...new Set(query.keys())].sort(),
+    });
+  };
+
   const originalFetch = window.fetch;
   window.fetch = function fetchWithEar(input, init) {
     const url = typeof input === "string" ? input : input?.url;
@@ -167,6 +204,9 @@
           .catch(() => {});
       } else if (TIMEDTEXT.test(url)) {
         overheard(url);
+        promise
+          .then((response) => response.clone().text().then((text) => noteAnswer(url, "fetch", response.status, text.length)))
+          .catch(() => {});
       }
     }
     return promise;
@@ -175,7 +215,22 @@
   const originalOpen = XMLHttpRequest.prototype.open;
   XMLHttpRequest.prototype.open = function openWithEar(method, url) {
     const target = String(url ?? "");
-    if (TIMEDTEXT.test(target)) overheard(target);
+    if (TIMEDTEXT.test(target)) {
+      overheard(target);
+      this.addEventListener("load", () => {
+        let size = -1; // an answer of a kind that is not measured here
+        try {
+          const kind = this.responseType;
+          if (kind === "" || kind === "text") size = this.responseText.length;
+          else if (kind === "json") size = this.response == null ? 0 : JSON.stringify(this.response).length;
+          else if (kind === "arraybuffer") size = this.response?.byteLength ?? 0;
+          else if (kind === "blob") size = this.response?.size ?? 0;
+        } catch {
+          // The player's own handler runs regardless.
+        }
+        noteAnswer(target, "xhr", this.status, size);
+      });
+    }
     if (PLAYER.test(target)) {
       this.addEventListener("load", () => {
         try {
