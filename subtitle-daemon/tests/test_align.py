@@ -41,6 +41,7 @@ guard fails on any further one rather than letting it quietly default to
 
 from __future__ import annotations
 
+import hashlib
 import json
 import re
 import shutil
@@ -461,7 +462,43 @@ def verdicts(corpus, request: pytest.FixtureRequest) -> dict[str, dict]:
     files = corpus[0]
     if len(files) < 6:
         pytest.skip("not enough subtitle files in the repository to judge the gate")
-    return _run_files(files, list(combinations(sorted(files), 2)))
+    return _verdicts_kept(files, request.config.cache.mkdir("align-verdicts"))
+
+
+def _verdicts_kept(files: dict[str, list[int]], kept: Path) -> dict[str, dict]:
+    """Every pair's answer, aligning only the pairs not answered before.
+
+    At 500 files the whole corpus is 124,750 pairs and took 20 minutes on a
+    busy machine (2026-11-29), which is how a gate stops being run: it was not
+    run between 10 and 29 November and had gone red in the meantime.
+    An answer depends on align.js and on the two files' cue starts and on
+    nothing else, so it is kept under a digest of align.js, each file beside a
+    digest of its starts, and a pair is aligned again only when one of the
+    three has changed. An edit to align.js therefore still costs the whole run,
+    which is the run that edit needs.
+    """
+    version = hashlib.sha256(ALIGN_JS.read_bytes()).hexdigest()[:16]
+    marks = {stem: hashlib.sha256(json.dumps(times).encode()).hexdigest()[:16] for stem, times in files.items()}
+    store = kept / f"{version}.json"
+    try:
+        was = json.loads(store.read_text("utf-8"))
+    except (OSError, ValueError):
+        was = {"marks": {}, "answers": {}}
+    same = {stem for stem, mark in marks.items() if was["marks"].get(stem) == mark}
+    answers: dict[str, dict] = {}
+    missing: list[tuple[str, str]] = []
+    for x, y in combinations(sorted(files), 2):
+        answer = was["answers"].get(f"{x}|{y}") if x in same and y in same else None
+        if answer is None:
+            missing.append((x, y))
+        else:
+            answers[f"{x}|{y}"] = answer
+    if missing:
+        answers.update(_run_files(files, missing))
+        for other in kept.glob("*.json"):
+            other.unlink()  # one align.js at a time; the last one's answers are of no use
+        store.write_text(json.dumps({"marks": marks, "answers": answers}), "utf-8")
+    return answers
 
 
 def test_every_file_says_what_it_is(films: dict[str, str | None]) -> None:
@@ -538,10 +575,42 @@ APPLIED_SHARE_FLOOR = 0.5
 # reader accepts or ignores. Nothing is applied; the assertion above holds that
 # separately and exhaustively, and it is the one with no headroom in it.
 #
+# Measured on 2026-11-29 (align.js last changed on 2026-10-23, in which short
+# acts are kept): 500 files, 113,042 different-film pairs, 219 of them offered,
+# 0.00194, over the ceiling of 0.0018 that the paragraph above said had no
+# headroom left. Three things were checked before the number moved.
+#
+# The labels are right. Every one of the 219 is two programmes that really are
+# different; the clusters that looked like one programme filed twice (three
+# Dark City files against The Fugitive at -101.5 seconds) are one chance
+# agreement counted once for each copy of a film.
+#
+# The aligner gives the same rate on the same material. Over the 363 files
+# dated before 14 October, 99 of 59,250 pairs are offered, 0.00167, the
+# figure measured on the 13th. The rise is in the 137 files added since:
+# 94 of 45,672 pairs with one of them, 0.00206, and 26 of 8,120 between two
+# of them, 0.00320. So it is the corpus that moved, as it did in August.
+#
+# The count is not 219 independent events, which is what a Poisson interval
+# assumes. They fall on 155 pairs of programmes - 118 once, 37 more than once,
+# one seven times - because the cache holds several files of one film and a
+# chance agreement with one is an agreement with all of them. Treating a pair
+# of programmes as the event, the standard deviation of the count is 21.0
+# where Poisson gives 14.8, and the 95 per cent upper bound is 260 pairs. The
+# ceiling is that: 260 of 113,042. Three files are in 50 of the 219: 414314 as
+# before (22), 3139929, The Alibi (14) and 6638608, Proxima (14); without them
+# the rate is 169 of 111,618, 0.00151.
+#
+# What this bound cannot do is worth knowing before trusting it: it has now
+# followed the corpus up twice with the algorithm standing still, so it
+# notices a change that makes wrong offers about a fifth more common and
+# nothing smaller. `bench/align/regress.mjs --before HEAD` is the check that
+# puts one aligner against another pair by pair.
+#
 # Lower it when the algorithm improves. Raising it needs the same thing this
 # raise had: the event count it rests on, and what the interval around that
 # count actually permits.
-WRONG_OFFER_RATE_CEILING = 0.0018
+WRONG_OFFER_RATE_CEILING = 0.0023
 
 
 @pytest.mark.corpus

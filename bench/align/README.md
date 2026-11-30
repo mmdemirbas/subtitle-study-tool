@@ -163,3 +163,34 @@ share text: k files of one title in one language are k(k-1)/2 pairs it can
 label, where a new title adds them one at a time. The Turkish file is fetched
 too, because the cross-language pair is what the aligner meets in production,
 and it is measured against the referees rather than the oracle.
+
+## When the gate's ceiling on wrong offers goes red: wrong-offers.py
+
+`subtitle-daemon/tests/test_align.py` bounds how often the aligner OFFERS a
+shift for two different films, as a rate over every pair of files in the
+download cache. The cache grows, and the bound has gone red twice with the
+aligner standing still. Before touching the aligner or the number:
+
+```bash
+cd subtitle-daemon
+uv run pytest tests/test_align.py                  # keeps every pair's answer
+uv run python ../bench/align/wrong-offers.py       # reads them; aligns nothing
+```
+
+It answers three questions. Are the offered pairs really different programmes
+(the largest groups are printed with their labels, to be read)? Does the
+aligner give the old rate on the old files (`--before <day>` splits the pairs
+by the date of their files)? And how many independent events is the count -
+several files of one film agree with another film together, so the interval is
+computed on pairs of programmes, not pairs of files.
+
+On 2026-11-30, 500 files: 219 of 113,042 offered, none applied. On the 363
+files dated before 14 October the rate was 0.00167, the figure measured on 13
+October; with one newer file 0.00206, with two 0.00320. The 219 fall on 155
+pairs of programmes, which puts the 95 per cent upper bound at 260 pairs where
+independent events would give 248.
+
+The test keeps its answers under `.pytest_cache`, by a digest of `align.js`
+and of each file's cue starts: the first run after an edit to `align.js` is
+the whole corpus (39 minutes on a busy machine), and a run after that is half
+a minute.
