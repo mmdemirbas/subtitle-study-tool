@@ -1,0 +1,858 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Subtitle Overlay: Chrome Web Store yükleme sayfası</title>
+<style>
+:root{--bg:#eeebe4;--card:#fff;--fg:#1a1611;--muted:#6f665a;--line:#e6e0d6;--accent:#2b5cd9;--accent-fg:#fff;--accent-bg:#e8eefc;--ok:#0a7048;--ok-bg:#e2f2ea;--bad:#ab4321;--bad-bg:#fbe9e2;--warn:#8a5208;--warn-bg:#fbf0dc;--box:#faf8f4;--own:#6439ad;--own-bg:#f0eafb;--shadow:0 1px 2px rgba(26,22,17,.06),0 4px 12px -5px rgba(26,22,17,.14)}
+@media (prefers-color-scheme:dark){:root{--bg:#121315;--card:#1d1f22;--fg:#e7e8ea;--muted:#a2a7ae;--line:#33363a;--accent:#80abff;--accent-fg:#0b1730;--accent-bg:#1b2841;--ok:#6ccf8b;--ok-bg:#15301e;--bad:#ff8a80;--bad-bg:#3a1917;--warn:#f0c46a;--warn-bg:#32260f;--box:#17181b;--own:#c2a5ff;--own-bg:#271f3d;--shadow:0 1px 2px rgba(0,0,0,.4),0 4px 12px -5px rgba(0,0,0,.5)}}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;scroll-behavior:auto!important}}
+*{box-sizing:border-box}
+html{scroll-padding-top:8rem}
+body{margin:0;background:var(--bg);color:var(--fg);font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif}
+a{color:var(--accent)}
+code{font:.9em ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--box);border:1px solid var(--line);border-radius:.25rem;padding:0 .25rem}
+header.top{position:sticky;top:0;z-index:10;background:var(--card);border-bottom:1px solid var(--line)}
+.top .in{max-width:60rem;margin:0 auto;padding:.65rem 1.25rem .75rem;display:grid;grid-template-columns:1fr auto;gap:.35rem 1rem;align-items:center}
+.top h1{font-size:1.05rem;margin:0}
+.top .count{font-size:.95rem;color:var(--muted);text-align:right}
+.bar{grid-column:1/-1;height:.45rem;background:var(--line);border-radius:1rem;overflow:hidden}
+.bar span{display:block;height:100%;width:0;background:var(--ok);transition:width .2s}
+.top .actions{grid-column:1/-1;display:flex;gap:.6rem;align-items:center;flex-wrap:wrap}
+#next{flex:0 1 auto;max-width:75%;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#reset{margin-left:auto}
+main{max-width:60rem;margin:0 auto;padding:1rem 1.25rem 4rem}
+.lead{font-size:1.05rem}
+section{margin:2.25rem 0 0}
+h2{font-size:1.4rem;margin:0}
+.doc{font-size:.85rem;color:var(--muted);margin:.15rem 0 .5rem}
+.intro{margin:.25rem 0 1rem}
+ol.rows{list-style:none;margin:0;padding:0;display:grid;gap:.8rem}
+.row{display:grid;grid-template-columns:4.2rem 1fr;gap:.9rem;background:var(--card);box-shadow:var(--shadow);border-radius:10px;padding:1rem 1.1rem}
+.row.current{box-shadow:0 0 0 3px var(--accent),var(--shadow)}
+.row.done{background:transparent;box-shadow:none;outline:1px dashed var(--line)}
+.row.done .body>*:not(.field){opacity:.55}
+.row.own{box-shadow:inset 5px 0 0 var(--own),var(--shadow)}
+.row.own.current{box-shadow:inset 5px 0 0 var(--own),0 0 0 3px var(--accent),var(--shadow)}
+.tick{display:flex;flex-direction:column;align-items:center;gap:.2rem;font-size:.8rem;color:var(--muted);cursor:pointer;user-select:none}
+.tick input{width:1.7rem;height:1.7rem;margin:0;accent-color:var(--ok);cursor:pointer}
+.row.done .tick{color:var(--ok);font-weight:600}
+.body{min-width:0}
+.field{font-weight:650;font-size:1.08rem;display:flex;flex-wrap:wrap;gap:.4rem;align-items:center}
+.badge{font-size:.72rem;font-weight:600;padding:.1rem .5rem;border-radius:1rem;background:var(--line);color:var(--fg)}
+.badge.maybe{background:var(--warn-bg);color:var(--warn)}
+.badge.opt{background:var(--accent-bg);color:var(--accent)}
+.badge.own{background:var(--own-bg);color:var(--own)}
+.row.current .field::after{content:"Şimdi bu";font-size:.72rem;font-weight:700;padding:.1rem .5rem;border-radius:1rem;background:var(--accent);color:var(--accent-fg)}
+.row.done .field::after{content:"Tamam";font-size:.72rem;font-weight:700;padding:.1rem .5rem;border-radius:1rem;background:var(--ok-bg);color:var(--ok)}
+.todo{margin:.3rem 0 .65rem}
+.copywrap{margin:.5rem 0}
+.copywrap .label{font-size:.85rem;color:var(--muted);margin-bottom:.2rem}
+pre.box{white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--box);border:1px solid var(--line);border-radius:.4rem;padding:.75rem .9rem;margin:0;max-height:24rem;overflow:auto}
+pre.readonly{border-style:dashed}
+.meta{display:flex;gap:.8rem;align-items:center;justify-content:flex-end;flex-wrap:wrap;margin-top:.4rem;font-size:.9rem;color:var(--muted)}
+.count.over{color:var(--bad);font-weight:700}
+.count.ok{color:var(--ok)}
+button{font:inherit;font-size:.95rem;padding:.42rem .95rem;border-radius:8px;border:1px solid var(--accent);background:var(--accent);color:var(--accent-fg);cursor:pointer;transition:filter .16s ease-out,transform .16s ease-out}
+button:hover:not(:disabled){filter:brightness(1.1)}
+button:active:not(:disabled){transform:translateY(1px) scale(.98)}
+button.ghost{background:transparent;color:var(--accent)}
+button:disabled{opacity:.5;cursor:default}
+.row:not(.current) button[data-act]:not(.flash){background:transparent;color:var(--accent)}
+button.flash{background:var(--ok);border-color:var(--ok)}
+.choice{display:flex;gap:.6rem;align-items:baseline;flex-wrap:wrap;margin:.4rem 0}
+.choice .val{font-weight:700;font-size:1.05rem;background:var(--accent-bg);color:var(--accent);border-radius:.35rem;padding:.15rem .6rem}
+.choice .val.no{background:var(--line);color:var(--fg)}
+.src{font-size:.8rem;color:var(--muted)}
+ul.picks{margin:.3rem 0;padding-left:1.2rem}
+ul.picks li{margin:.2rem 0}
+.file{display:grid;grid-template-columns:8rem 1fr auto;gap:.9rem;align-items:center;margin:.5rem 0}
+.file .thumb{width:8rem;height:5rem;display:flex;align-items:center;justify-content:center;background:repeating-conic-gradient(var(--line) 0 25%,transparent 0 50%) 0 0/16px 16px;border:1px solid var(--line);border-radius:.3rem;overflow:hidden}
+.file .thumb img{max-width:100%;max-height:100%}
+.file .thumb.zip{font-weight:700;color:var(--muted);background:var(--box)}
+.file .name{font-weight:600;overflow-wrap:anywhere}
+.path{font:13px/1.4 ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);overflow-wrap:anywhere}
+.dim{font-size:.9rem}
+.dim.ok{color:var(--ok)}
+.dim.bad{color:var(--bad);font-weight:700}
+.note{border-left:4px solid var(--warn);background:var(--warn-bg);padding:.6rem .85rem;border-radius:.3rem;margin:.6rem 0}
+.note.danger{border-color:var(--bad);background:var(--bad-bg)}
+.note.info{border-color:var(--accent);background:var(--accent-bg)}
+.note p{margin:.2rem 0}
+ol.steps{margin:.4rem 0;padding-left:1.4rem}
+ol.steps li{margin:.3rem 0}
+blockquote{margin:.4rem 0;padding:.5rem .8rem;border-left:3px solid var(--line);color:var(--muted);font-size:.93rem;white-space:pre-wrap}
+.compose{display:flex;gap:.6rem;flex-wrap:wrap;align-items:center;margin:.5rem 0}
+.compose label{font-weight:600}
+.slot{font-size:.85rem;font-weight:600;color:var(--warn);margin:.15rem 0 .15rem .9rem}
+.compose input{font:15px ui-monospace,Menlo,monospace;padding:.45rem .6rem;border:1px solid var(--line);border-radius:.4rem;background:var(--box);color:var(--fg);flex:1;min-width:14rem}
+.after p,.after li{max-width:48rem}
+footer{margin-top:3rem;font-size:.85rem;color:var(--muted)}
+@media (max-width:640px){.row{grid-template-columns:1fr}.tick{flex-direction:row}.file{grid-template-columns:1fr}}
+</style>
+</head>
+<body data-store="yukleme:subtitle-overlay:0.1.0">
+<header class="top"><div class="in">
+  <h1>Subtitle Overlay 0.1.0 · Chrome Web Store'a yükleme</h1>
+  <div class="count" id="count">0 / 0 tamam</div>
+  <div class="bar"><span></span></div>
+  <div class="actions">
+    <button id="next" type="button">Sıradaki adıma git</button>
+    <button id="reset" class="ghost" type="button">İşaretleri sıfırla</button>
+  </div>
+</div></header>
+
+<main>
+<p class="lead">Bu sayfa, geliştirici panelindeki formları sırayla doldurmanız için hazırlandı. Her satırda panelde göreceğiniz alanın adı, ne yapacağınız ve yapıştıracağınız metin var. Bir satırı bitirince solundaki kutuyu işaretleyin; işaretler bu tarayıcıda saklanır, sayfayı kapatıp sonra kaldığınız yerden devam edebilirsiniz. İsteğe bağlı bir adımı geçecekseniz onu da işaretleyin.</p>
+<div class="note info"><p>Metinler <code>docs/store/</code> altındaki hazırlık dosyalarından harfi harfine alındı; hiçbiri değiştirilmedi. Alan adları ve sıra, Google'ın belgelerinden 2026-11-30'da okundu. Belgenin bir alanın adını kesin vermediği yerde satırda <span class="badge maybe">adı farklı olabilir</span> yazar.</p></div>
+
+<section id="once">
+<h2>0. Başlamadan önce</h2>
+<p class="doc">Kaynak: <a href="submit.md">submit.md</a> · <a href="https://developer.chrome.com/docs/webstore/using-api" target="_blank" rel="noopener">developer.chrome.com/docs/webstore/using-api</a> (iki adımlı doğrulama)</p>
+<ol class="rows">
+<li class="row" id="once-deneme" data-name="Paketi açıp elle deneyin">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Paketi açıp elle deneyin</span><span class="badge opt">isteğe bağlı, riski sizde</span></div>
+    <div class="note danger"><p><b>Bu denemeleri henüz kimse yapmadı.</b> <code>submit.md</code>, yüklemeden önce paketin açılıp <code>review.md</code>'deki A, B ve C denemelerinin yapılmasını istiyor ve şunu not ediyor: A bu pakette hiç çalıştırılmadı, oysa incelemecinin anahtarsız yapabileceği tek deneme o. Bu sayfa hazırlanırken de çalıştırılmadı.</p></div>
+    <ol class="steps">
+      <li>Aşağıdaki zip'in yolunu kopyalayın. Finder'da Cmd+Shift+G'ye basıp yapıştırın; zip'e çift tıklayın. Yanında <code>subtitle-overlay-0.1.0-chrome</code> adlı bir klasör açılır.</li>
+      <li>Chrome'un adres çubuğuna <code>chrome://extensions</code> yazın, sağ üstteki <b>Developer mode</b> anahtarını açın.</li>
+      <li><b>Load unpacked</b> düğmesine basın; açılan pencerede Cmd+Shift+G ile ikinci yolu yapıştırıp klasörü seçin.</li>
+      <li><b>A, anahtarsız:</b> altyazısı olan, bir dakikadan uzun, herkese açık bir YouTube videosu açın. Oynatıcının altyazısını bir kez elle açın. Paneli Cmd+Shift+K ile ya da videonun üstünde beliren CC düğmesiyle açın; Find bölümünde videonun kendi altyazılarından birini seçin.</li>
+      <li><b>B, anahtarla:</b> OpenSubtitles API anahtarınızı uzantının ayarlarına yapıştırın. Videolu bir sayfada paneli açın, Find'a bir film adı yazın, bir sonucu ekleyin.</li>
+      <li><b>C, çalışma kipi:</b> panelde study'yi açın. Nadir sözcüklerin altı çizilmeli ve açıklanmalı; Save biriyle sözcüğü saklayın; ayarlar sayfası onu listelemeli ve TSV olarak dışa aktarmalı.</li>
+    </ol>
+    <div class="file" data-rel="../../dist/store/subtitle-overlay-0.1.0-chrome.zip">
+      <div class="thumb zip">ZIP</div>
+      <div><div class="name">subtitle-overlay-0.1.0-chrome.zip</div><div class="path"></div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+    <div class="file" data-rel="../../dist/store/subtitle-overlay-0.1.0-chrome/" data-created>
+      <div class="thumb zip">klasör</div>
+      <div><div class="name">subtitle-overlay-0.1.0-chrome</div><div class="path"></div><div class="src">Birinci adımdan sonra oluşur.</div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+  </div>
+</li>
+<li class="row" id="once-2sv" data-name="2-Step Verification">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">2-Step Verification</span></div>
+    <p class="todo">Geliştirici hesabınızın Google hesabında iki adımlı doğrulama açık olsun; Google yayımlamak için bunu şart koşuyor.</p>
+  </div>
+</li>
+<li class="row" id="once-hesap" data-name="Account: publisher name, contact email">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Account: publisher name, contact email</span></div>
+    <p class="todo">Panelin Account sayfasında yayıncı adını yazın ve iletişim e-postasını doğrulayın. Hesap iki uzantı için ortaktır; Quick Lookup'ta yaptıysanız işaretleyip geçin.</p>
+    <p class="src">Aynı sayfadaki tüccar (trader) sorusunu bu uzantının notları anmıyor; Quick Lookup'ın <code>submit.md</code>'si anıyor. Hesap başına bir kez yanıtlanır ve yanıt sizin.</p>
+  </div>
+</li>
+</ol>
+</section>
+
+<section id="paket">
+<h2>1. Paketi yükleyin</h2>
+<p class="doc">Google belgesi: <a href="https://developer.chrome.com/docs/webstore/publish" target="_blank" rel="noopener">Publish in the Chrome Web Store · Upload your item</a></p>
+<ol class="rows">
+<li class="row" id="paket-panel" data-name="Developer Dashboard">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Developer Dashboard</span></div>
+    <p class="todo">Geliştirici panelini açın ve hesabınızla giriş yapın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="submit.md">https://chrome.google.com/webstore/devconsole</pre>
+      <div class="meta"><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="paket-zip" data-name="Add new item: zip">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Add new item</span></div>
+    <p class="todo"><b>Add new item</b> düğmesine basın, <b>Choose file</b> ile bu zip dosyasını seçin, sonra <b>Upload</b> deyin.</p>
+    <div class="file" data-rel="../../dist/store/subtitle-overlay-0.1.0-chrome.zip">
+      <div class="thumb zip">ZIP</div>
+      <div><div class="name">subtitle-overlay-0.1.0-chrome.zip</div><div class="path"></div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+    <p class="src">Dosya penceresinde Cmd+Shift+G'ye basıp yolu yapıştırın. <code>submit.md</code> bu düğmeye "Items &gt; New item" diyor; Google'ın belgesi "Add new item" diyor. Elle deneme için açtığınız klasörü değil, zip'i yükleyin.</p>
+    <div class="note info"><p>Google'ın belgesine göre yeni bir yayıncı en çok iki yayımlanmış uzantıyla başlar. Bu ve Quick Lookup bu sınırı doldurur.</p></div>
+  </div>
+</li>
+</ol>
+</section>
+
+<section id="liste">
+<h2>2. Store listing</h2>
+<p class="doc">Google belgeleri: <a href="https://developer.chrome.com/docs/webstore/cws-dashboard-listing" target="_blank" rel="noopener">Complete your listing information</a> · <a href="https://developer.chrome.com/docs/webstore/images" target="_blank" rel="noopener">Supplying Images</a></p>
+<p class="intro">Sol menüden <b>Store listing</b> sekmesini açın. Google'ın belgeleri bu sekmedeki yazı alanları için karakter sınırı vermiyor; sayılar karşılaştırma içindir. Panel bir sınır gösterir ve metin onu aşarsa metni kısaltmayın, not alın.</p>
+<ol class="rows">
+<li class="row" id="liste-ozet" data-name="Title ve Summary (paketten gelir)">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Title ve Summary</span><span class="badge">paketten gelir, yazmayın</span></div>
+    <p class="todo">Ad ve kısa özet paketin içinden gelir; yalnızca panelde böyle göründüğüne bakın.</p>
+    <div class="copywrap">
+      <div class="label">Title</div>
+      <pre class="box readonly" data-src="listing.md">Subtitle Overlay</pre>
+    </div>
+    <p class="src"><code>listing.md</code>: uzantı ekranda kendine "Subtitle Overlay" diyor; depo ve web sitesi "Subtitle Study Tool" diyor.</p>
+    <div class="copywrap">
+      <div class="label">Summary, English</div>
+      <pre class="box readonly" data-src="listing.md" data-limit="132">Two subtitles in step over the video you are watching, rare words explained, and your own word list for Anki.</pre>
+      <div class="meta"><span class="count ok">109 / 132 karakter</span></div>
+    </div>
+    <div class="copywrap">
+      <div class="label">Summary, Turkish</div>
+      <pre class="box readonly" data-src="listing.md" data-limit="132">İzlediğiniz videoda iki altyazı birlikte akar; nadir sözcükler açıklanır, sözcük listeniz Anki'ye aktarılır.</pre>
+      <div class="meta"><span class="count ok">108 / 132 karakter</span></div>
+    </div>
+    <p class="src">132 sınırı: <a href="https://developer.chrome.com/docs/webstore/best_listing" target="_blank" rel="noopener">best_listing</a> ve <a href="https://developer.chrome.com/docs/webstore/prepare" target="_blank" rel="noopener">prepare</a>.</p>
+  </div>
+</li>
+<li class="row" id="liste-aciklama-en" data-name="Description (English)">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Description</span><span class="badge maybe">adı farklı olabilir</span></div>
+    <p class="todo">Sayfanın üstündeki dil seçici English'teyken bu metni açıklama alanına yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="listing.md">Learn a language from what you watch. Put two subtitles on the video in your tab, in the language you are learning and the one you know, both following the player's own clock.
+
+WHERE THE SUBTITLES COME FROM
+- The video's own: subtitle tracks that a page offers in the standard way, and those that YouTube, Prime Video and tabii hand to their players.
+- OpenSubtitles, with your own free API key, when the page has none. A free account allows a few downloads a day.
+
+WHILE YOU WATCH
+- Move the timing by keyboard or on a strip, or let the extension listen to the film and line the subtitle up with the speech.
+- Study mode underlines the words that are rare in film dialogue (English and Turkish) and shows their meaning beside the picture.
+- Keep a word with the line it was said in, the other subtitle's line, the title and the time.
+- Export your words as TSV for Anki, or as JSON.
+
+WHAT LEAVES YOUR BROWSER
+- To OpenSubtitles: the title, season and episode of what is playing, and your API key. When a film or an episode of ten minutes or more starts, the extension searches without being asked once a key is set; you can switch this off for each site.
+- To dictionaryapi.dev and MyMemory: words from the subtitles while study mode is on, to get their meaning and translation.
+- Nothing goes to the developer. No analytics, no ads, no account with us.
+- A running log for fault finding is kept in your browser, with page addresses, titles and subtitle lines. You can switch it off in the panel.
+
+WHAT IT DOES NOT DO
+- It does not give you films, unlock anything or remove protection. You need to be able to play the video already.
+- It does not save video or audio.
+- The interface is in English.
+
+OPTIONAL
+A companion program in the public repository can run on your own computer for more daily downloads and translation of a missing subtitle. Everything above works without it.
+
+Open source (MIT): https://github.com/mmdemirbas/subtitle-study-tool
+The word lists are CC BY-SA 4.0; their sources are listed in the package.</pre>
+      <div class="meta"><span class="count">2026 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="liste-kategori" data-name="Category">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Category</span></div>
+    <div class="choice">Seçin: <span class="val">Education</span> <span class="src">listing.md</span></div>
+  </div>
+</li>
+<li class="row" id="liste-dil" data-name="Language">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Language</span></div>
+    <div class="choice">Seçin: <span class="val">English</span> <span class="src">listing.md</span></div>
+    <p class="src">Türkçe açıklama bu sekmenin sonunda, dil seçiciden ayrıca eklenir.</p>
+  </div>
+</li>
+<li class="row" id="liste-simge" data-name="Store icon">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Store icon</span></div>
+    <p class="todo">Mağaza simgesi olarak bu dosyayı yükleyin.</p>
+    <div class="file" data-rel="images/icon-128.png" data-size="128x128">
+      <div class="thumb"><img src="images/icon-128.png" alt=""></div>
+      <div><div class="name">icon-128.png</div><div class="dim">istenen 128 x 128</div><div class="path"></div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+  </div>
+</li>
+<li class="row" id="liste-ekran-1" data-name="Screenshots: 1">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Screenshots: 1</span></div>
+    <p class="todo">İlk ekran görüntüsü olarak bunu yükleyin. Sıra mağazadaki sıradır.</p>
+    <div class="file" data-rel="images/screenshot-1-two-subtitles.png" data-size="1280x800">
+      <div class="thumb"><img src="images/screenshot-1-two-subtitles.png" alt=""></div>
+      <div><div class="name">screenshot-1-two-subtitles.png</div><div class="dim">istenen 1280 x 800</div><div class="path"></div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+  </div>
+</li>
+<li class="row" id="liste-ekran-2" data-name="Screenshots: 2">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Screenshots: 2</span></div>
+    <p class="todo">İkinci ekran görüntüsü.</p>
+    <div class="file" data-rel="images/screenshot-2-study.png" data-size="1280x800">
+      <div class="thumb"><img src="images/screenshot-2-study.png" alt=""></div>
+      <div><div class="name">screenshot-2-study.png</div><div class="dim">istenen 1280 x 800</div><div class="path"></div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+  </div>
+</li>
+<li class="row" id="liste-ekran-3" data-name="Screenshots: 3">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Screenshots: 3</span></div>
+    <p class="todo">Üçüncü ekran görüntüsü.</p>
+    <div class="file" data-rel="images/screenshot-3-panel.png" data-size="1280x800">
+      <div class="thumb"><img src="images/screenshot-3-panel.png" alt=""></div>
+      <div><div class="name">screenshot-3-panel.png</div><div class="dim">istenen 1280 x 800</div><div class="path"></div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+  </div>
+</li>
+<li class="row" id="liste-ekran-4" data-name="Screenshots: 4">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Screenshots: 4</span></div>
+    <p class="todo">Dördüncü ekran görüntüsü. Google en çok beş kabul ediyor; beşinci hazır değil, gerekmez.</p>
+    <div class="file" data-rel="images/screenshot-4-word-list.png" data-size="1280x800">
+      <div class="thumb"><img src="images/screenshot-4-word-list.png" alt=""></div>
+      <div><div class="name">screenshot-4-word-list.png</div><div class="dim">istenen 1280 x 800</div><div class="path"></div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+    <p class="src">Tanıtım videosu (YouTube bağlantısı) isteğe bağlıdır ve hazır değil; o alanı boş bırakın.</p>
+  </div>
+</li>
+<li class="row" id="liste-kucuk" data-name="Small promo tile">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Small promo tile</span><span class="badge opt">isteğe bağlı, hazır</span></div>
+    <p class="todo">Küçük tanıtım görseli olarak bunu yükleyin.</p>
+    <div class="file" data-rel="images/promo-small-440x280.png" data-size="440x280">
+      <div class="thumb"><img src="images/promo-small-440x280.png" alt=""></div>
+      <div><div class="name">promo-small-440x280.png</div><div class="dim">istenen 440 x 280</div><div class="path"></div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+  </div>
+</li>
+<li class="row" id="liste-genis" data-name="Marquee promo tile">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Marquee promo tile</span><span class="badge opt">isteğe bağlı, hazır</span></div>
+    <p class="todo">Geniş tanıtım görseli olarak bunu yükleyin.</p>
+    <div class="file" data-rel="images/promo-marquee-1400x560.png" data-size="1400x560">
+      <div class="thumb"><img src="images/promo-marquee-1400x560.png" alt=""></div>
+      <div><div class="name">promo-marquee-1400x560.png</div><div class="dim">istenen 1400 x 560</div><div class="path"></div></div>
+      <button type="button" data-act="path">Yolu kopyala</button>
+    </div>
+  </div>
+</li>
+<li class="row" id="liste-resmi" data-name="Official URL">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Official URL</span><span class="badge opt">isteğe bağlı</span></div>
+    <p class="todo">Hazırlık notlarında bu alan yok. Açılır listede yalnızca Search Console'da doğrulanmış siteleriniz çıkar; birini seçmek sizin kararınız, boş bırakmak da olur.</p>
+  </div>
+</li>
+<li class="row" id="liste-anasayfa" data-name="Homepage URL">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Homepage URL</span></div>
+    <p class="todo">Bu adresi yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="listing.md">https://tools.mdemirbas.com/subtitle-study-tool/</pre>
+      <div class="meta"><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="liste-destek" data-name="Support URL">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Support URL</span></div>
+    <p class="todo">Bu adresi yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="listing.md">https://github.com/mmdemirbas/subtitle-study-tool/issues</pre>
+      <div class="meta"><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="liste-yetiskin" data-name="Mature content">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Mature content</span></div>
+    <div class="choice">Seçin: <span class="val no">No</span> (kapalı bırakın) <span class="src">listing.md</span></div>
+  </div>
+</li>
+<li class="row" id="liste-kaydet" data-name="Save draft">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Save draft</span><span class="badge maybe">adı farklı olabilir</span></div>
+    <p class="todo">Dili değiştirmeden önce sayfayı kaydedin.</p>
+  </div>
+</li>
+<li class="row" id="liste-aciklama-tr" data-name="Description (Turkish)">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Description, Turkish</span><span class="badge maybe">adı farklı olabilir</span></div>
+    <p class="todo">Sayfanın üstündeki dil seçiciden Turkish'i seçin, bu metni açıklama alanına yapıştırın, sonra yeniden kaydedin.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="listing.md">İzlediklerinizden dil öğrenin. Sekmenizdeki videoya iki altyazı koyun: öğrendiğiniz dil ve bildiğiniz dil. İkisi de oynatıcının kendi saatine uyar.
+
+ALTYAZILAR NEREDEN GELİR
+- Videonun kendisinden: sayfanın standart yolla sunduğu altyazılar ile YouTube, Prime Video ve tabii'nin oynatıcısına verdiği altyazılar.
+- Sayfada yoksa, kendi ücretsiz API anahtarınızla OpenSubtitles'tan. Ücretsiz hesap günde birkaç indirmeye izin verir.
+
+İZLERKEN
+- Zamanlamayı klavyeyle ya da şerit üzerinde kaydırın; isterseniz eklenti filmi dinleyip altyazıyı konuşmaya göre hizalasın.
+- Çalışma kipi, film diyaloglarında nadir geçen sözcüklerin altını çizer (İngilizce ve Türkçe) ve anlamlarını görüntünün yanında gösterir.
+- Sözcüğü, geçtiği cümle, öteki altyazıdaki karşılığı, yapımın adı ve zamanıyla birlikte saklayın.
+- Sözcüklerinizi Anki için TSV ya da JSON olarak dışa aktarın.
+
+TARAYICINIZDAN NE ÇIKAR
+- OpenSubtitles'a: oynayan yapımın adı, sezonu, bölümü ve API anahtarınız. Anahtar tanımlıysa, on dakika ya da daha uzun bir film veya bölüm başladığında eklenti sormadan arama yapar; bunu her site için kapatabilirsiniz.
+- dictionaryapi.dev ve MyMemory'ye: çalışma kipi açıkken, anlam ve çeviri almak için altyazıdaki sözcükler.
+- Geliştiriciye hiçbir şey gitmez. Ölçümleme, reklam ve bizde hesap yoktur.
+- Sorun gidermek için tarayıcınızda bir çalışma günlüğü tutulur; sayfa adresleri, başlıklar ve altyazı satırları içerir. Panelden kapatabilirsiniz.
+
+NE YAPMAZ
+- Film sağlamaz, kilit açmaz, korumayı kaldırmaz. Videoyu zaten oynatabiliyor olmanız gerekir.
+- Görüntü ya da ses kaydetmez.
+- Arayüz İngilizcedir.
+
+İSTEĞE BAĞLI
+Herkese açık depodaki yardımcı program, kendi bilgisayarınızda çalışarak günlük indirme sayısını artırır ve eksik altyazıyı çevirebilir. Yukarıdakilerin hepsi onsuz da çalışır.
+
+Açık kaynak (MIT): https://github.com/mmdemirbas/subtitle-study-tool
+Sözcük listeleri CC BY-SA 4.0 lisanslıdır; kaynakları paketin içinde yazılıdır.</pre>
+      <div class="meta"><span class="count">1945 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+    <p class="src">Türkçe için ayrı ekran görüntüsü yüklemek isteğe bağlıdır; yüklemezseniz yukarıdakiler görünür.</p>
+  </div>
+</li>
+</ol>
+</section>
+
+<section id="gizlilik">
+<h2>3. Privacy</h2>
+<p class="doc">Google belgesi: <a href="https://developer.chrome.com/docs/webstore/cws-dashboard-privacy" target="_blank" rel="noopener">Fill out the privacy fields</a></p>
+<p class="intro">Sol menüden <b>Privacy</b> sekmesini açın. Bu alanlar için de belgede karakter sınırı yok. Panel dokuz izin listelemeli; manifestteki izinler aşağıdakilerle aynı.</p>
+<ol class="rows">
+<li class="row" id="giz-amac" data-name="Single purpose description">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Single purpose description</span></div>
+    <p class="todo">Uzantının tek amacını anlatan bu metni yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">Watch a video with subtitles that help you learn its language: put subtitles on the video in the tab, keep them in time, explain the words in them and keep the ones the viewer chooses.</pre>
+      <div class="meta"><span class="count">184 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-activetab" data-name="Permission justification: activeTab">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Permission justification: activeTab</span></div>
+    <p class="todo"><code>activeTab</code> izninin yanındaki kutuya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">The toolbar button and shortcuts act on the current tab. Chrome allows tab audio capture only for a tab the user has invoked the extension on.</pre>
+      <div class="meta"><span class="count">142 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-scripting" data-name="Permission justification: scripting">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Permission justification: scripting</span></div>
+    <p class="todo"><code>scripting</code> izninin yanındaki kutuya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">Injects the subtitle overlay into tabs that were already open when the extension was installed or updated.</pre>
+      <div class="meta"><span class="count">106 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-storage" data-name="Permission justification: storage">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Permission justification: storage</span></div>
+    <p class="todo"><code>storage</code> izninin yanındaki kutuya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">Saves settings, the user's OpenSubtitles API key, saved words and timing corrections.</pre>
+      <div class="meta"><span class="count">85 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-unlimited" data-name="Permission justification: unlimitedStorage">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Permission justification: unlimitedStorage</span></div>
+    <p class="todo"><code>unlimitedStorage</code> izninin yanındaki kutuya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">Keeps downloaded subtitles, the saved word list and the local fault log, which together can pass the default quota.</pre>
+      <div class="meta"><span class="count">115 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-webnav" data-name="Permission justification: webNavigation">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Permission justification: webNavigation</span></div>
+    <p class="todo"><code>webNavigation</code> izninin yanındaki kutuya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">Finds which frame of a page holds the video (players are often in nested cross-origin frames) and stops audio capture when the tab navigates.</pre>
+      <div class="meta"><span class="count">141 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-downloads" data-name="Permission justification: downloads">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Permission justification: downloads</span></div>
+    <p class="todo"><code>downloads</code> izninin yanındaki kutuya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">Saves the extension's own fault log to a file when the user asks on the report page, or when the local buffer is full.</pre>
+      <div class="meta"><span class="count">118 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-alarms" data-name="Permission justification: alarms">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Permission justification: alarms</span></div>
+    <p class="todo"><code>alarms</code> izninin yanındaki kutuya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">After the optional local companion stops answering, checks once a minute whether it is back.</pre>
+      <div class="meta"><span class="count">92 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-tabcapture" data-name="Permission justification: tabCapture">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Permission justification: tabCapture</span></div>
+    <p class="todo"><code>tabCapture</code> izninin yanındaki kutuya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">Where the video element cannot be captured (protected video), the tab's sound is used to line the subtitle up with the speech. It is analysed on the device, never recorded or sent.</pre>
+      <div class="meta"><span class="count">180 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-offscreen" data-name="Permission justification: offscreen">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Permission justification: offscreen</span></div>
+    <p class="todo"><code>offscreen</code> izninin yanındaki kutuya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">The document that receives that tab sound, analyses it and plays it back; a service worker cannot.</pre>
+      <div class="meta"><span class="count">98 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-host" data-name="Host permission justification">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Host permission justification</span><span class="badge maybe">adı farklı olabilir</span></div>
+    <p class="todo">Bütün site izinleri için tek bir kutu var; bu metni oraya yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">Videos with missing subtitles can be on any site, often inside a cross-origin frame, so the overlay has to be able to run on every page; it draws nothing on a page with no video. The same access fetches the subtitle files a page names and the words' meanings (api.dictionaryapi.dev, api.mymemory.translated.net). api.opensubtitles.com and opensubtitles.com/org are where subtitles are searched and downloaded with the user's own key. http://127.0.0.1:8794 is an optional companion program on the user's own computer. Scripts marked world MAIN run only on Prime Video/Amazon, Netflix, Disney+, tabii and YouTube; they read a copy of the subtitle list the player receives and change nothing about playback.</pre>
+      <div class="meta"><span class="count">704 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="giz-uzak" data-name="Remote Code">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Remote Code</span></div>
+    <div class="choice">Seçin: <span class="val">No, I am not using remote code.</span> <span class="src">review.md</span></div>
+  </div>
+</li>
+<li class="row" id="giz-veri" data-name="Data usage: collected data">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Data usage</span><span class="badge">ilk kutu grubu</span></div>
+    <p class="todo">Toplanan veri türlerinde yalnızca bu dördünü işaretleyin; gerekçeler <code>review.md</code>'den.</p>
+    <ul class="picks">
+      <li><span class="choice"><span class="val">Authentication information</span></span> The user's OpenSubtitles API key</li>
+      <li><span class="choice"><span class="val">Web history</span></span> Page addresses and titles with saved words and in the local log; titles sent to OpenSubtitles</li>
+      <li><span class="choice"><span class="val">User activity</span></span> Timing corrections and commands in the local log; the player's subtitle list is read from its network answers</li>
+      <li><span class="choice"><span class="val">Website content</span></span> Titles, subtitle text, the film's sound analysed on the device</li>
+    </ul>
+    <p>Boş bırakın: Personally identifiable, health, financial, personal communications, location.</p>
+  </div>
+</li>
+<li class="row own" id="giz-beyan-1" data-name="Certification: no sale or transfer">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Certification 1</span><span class="badge own">bunu siz işaretleyin</span></div>
+    <p class="todo">Kullanıcı verisini onaylı kullanımlar dışında satmadığınızı ya da başkasına aktarmadığınızı beyan eder.</p>
+  </div>
+</li>
+<li class="row own" id="giz-beyan-2" data-name="Certification: single purpose only">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Certification 2</span><span class="badge own">bunu siz işaretleyin</span></div>
+    <p class="todo">Veriyi uzantının tek amacıyla ilgisiz bir iş için kullanmadığınızı beyan eder.</p>
+  </div>
+</li>
+<li class="row own" id="giz-beyan-3" data-name="Certification: no creditworthiness or lending">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Certification 3</span><span class="badge own">bunu siz işaretleyin</span></div>
+    <p class="todo">Veriyi kredi değerliliğini belirlemek ya da borç vermek için kullanmadığınızı beyan eder.</p>
+    <p class="src">Bu uzantının <code>review.md</code>'si yalnızca "üçünü de işaretleyin" diyor; özetler Quick Lookup'ın notlarından. Google'ın belgesi bu kutuların metnini sıralamıyor. Tam metni panelde okuyup kendiniz işaretleyin.</p>
+  </div>
+</li>
+<li class="row" id="giz-politika" data-name="Privacy policy URL">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Privacy policy URL</span><span class="badge maybe">adı farklı olabilir</span></div>
+    <p class="todo">Gizlilik politikasının adresini yapıştırın, sonra sekmeyi kaydedin.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="listing.md">https://github.com/mmdemirbas/subtitle-study-tool/blob/main/docs/store/privacy-policy.md</pre>
+      <div class="meta"><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+</ol>
+</section>
+
+<section id="dagitim">
+<h2>4. Distribution</h2>
+<p class="doc">Google belgeleri: <a href="https://developer.chrome.com/docs/webstore/cws-dashboard-distribution" target="_blank" rel="noopener">Prepare to publish: set up distribution</a> · <a href="https://developer.chrome.com/docs/webstore/publish" target="_blank" rel="noopener">Publish</a> (ücretli olup olmadığı)</p>
+<p class="intro"><code>submit.md</code>: ücretsiz; ilk seferde Unlisted, sayfayı kimse bulmadan incelemeden geçmenin bir yolu olarak. İnceleme kuralları aynıdır.</p>
+<ol class="rows">
+<li class="row" id="dag-ucret" data-name="Payments: free">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Payments</span><span class="badge maybe">adı farklı olabilir, görünmeyebilir</span></div>
+    <div class="choice">Seçin: <span class="val">Free</span> <span class="src">submit.md</span></div>
+    <p class="src">Google'ın yayımlama sayfası bu sekmede ücretli olup olmadığının bildirildiğini söylüyor, dağıtım sayfası ise böyle bir alan göstermiyor.</p>
+  </div>
+</li>
+<li class="row" id="dag-gorunurluk" data-name="Visibility">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Visibility</span></div>
+    <div class="choice">Seçin: <span class="val">Unlisted</span> <span class="src">submit.md</span></div>
+    <p class="todo">Google'a göre Unlisted mağazada bir liste sayfası açmaz; bağlantıyı bilen herkes kurabilir.</p>
+  </div>
+</li>
+<li class="row" id="dag-bolge" data-name="Distribution: regions">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Distribution</span></div>
+    <div class="choice">Seçin: <span class="val">All regions</span> <span class="src">Google'ın varsayılanı</span></div>
+    <p class="todo"><code>submit.md</code> bölge söylemiyor; Google'a göre uzantı varsayılan olarak bütün bölgelerde listelenir. Öyle bırakıp sekmeyi kaydedin.</p>
+  </div>
+</li>
+</ol>
+</section>
+
+<section id="test">
+<h2>5. Test instructions</h2>
+<p class="doc">Google belgesi: <a href="https://developer.chrome.com/docs/webstore/cws-dashboard-test-instructions" target="_blank" rel="noopener">Provide test instructions</a></p>
+<p class="intro">Sol menüden <b>Test instructions</b> sekmesini açın. Google'ın belgesi bu sekmenin alan adlarını vermiyor; metin kutusunun adı panelde farklı olabilir. Kullanıcı adı ya da parola alanı görürseniz boş bırakın: hesap gerekmez. Metin üç parçada geliyor; aynı kutuya alt alta yapıştırın.</p>
+<ol class="rows">
+<li class="row" id="test-a" data-name="Test instructions: giriş ve A">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Test instructions: giriş ve A</span><span class="badge maybe">adı farklı olabilir</span></div>
+    <p class="todo">Bu metni yönerge kutusuna yapıştırın.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">No companion program is needed. The repository has an optional local daemon; the extension works fully without it, and nothing in this test uses it.
+
+A. Without any key: open a public YouTube video longer than a minute that has captions. Turn the player's captions on once (YouTube gives its caption files only to a player that has asked for them; the extension asks the player itself when they are off, and turning them on by hand is the sure way). Open the panel with Ctrl+Shift+K (Mac: Command+Shift+K) or the CC button that appears over the video, and choose one of the video's own subtitles in Find.</pre>
+      <div class="meta"><span class="count">604 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+<li class="row" id="test-b" data-name="Test instructions: B, anahtarla">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Test instructions: B, OpenSubtitles anahtarıyla</span><span class="badge opt">isteğe bağlı</span></div>
+    <p class="todo">İncelemeciler için bir OpenSubtitles API anahtarı oluşturun ve B satırını o anahtarla birlikte yalnızca panele, A'nın altına yeni bir satıra yapıştırın.</p>
+    <div class="note"><p><code>review.md</code>'de B satırının ortasında anahtarın yeri için bir yer tutucu var; onu buraya almadım. <code>submit.md</code>: incelemeciler için bir OpenSubtitles API anahtarı oluşturun ve yönergeye yalnızca panelde yapıştırın. Anahtar verilmezse arama denenemez; incelemeci yalnızca A ve C'yi yapabilir. Anahtarı hiçbir dosyaya yazmayın, depoya koymayın.</p></div>
+    <p>B satırı iki parçadan oluşur, anahtar ortaya girer:</p>
+    <div class="copywrap"><pre class="box piece" data-src="review.md">B. With search: paste this OpenSubtitles test key in the extension's options: </pre></div>
+    <div class="slot">anahtar buraya girer</div>
+    <div class="copywrap"><pre class="box piece" data-src="review.md">. Play any page with a video, open the panel, type a film title in Find and attach a result.</pre></div>
+    <p>Anahtarı aşağıya yapıştırırsanız düğme satırı tek parça hâlinde kopyalar. Bu sayfa anahtarı saklamaz; kopyaladıktan sonra kutu boşalır.</p>
+    <div class="compose">
+      <label for="anahtar">OpenSubtitles API anahtarı</label>
+      <input id="anahtar" type="password" autocomplete="off" spellcheck="false" placeholder="Anahtar (yalnızca burada, saklanmaz)">
+      <button type="button" data-act="compose">B satırını anahtarla kopyala</button>
+    </div>
+    <p class="src">Anahtar vermeyecekseniz bu adımı geçin ve işaretleyin.</p>
+  </div>
+</li>
+<li class="row" id="test-c" data-name="Test instructions: C">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Test instructions: C</span></div>
+    <p class="todo">Aynı kutuda, en alta yeni bir satır açıp bunu ekleyin; sonra sekmeyi kaydedin.</p>
+    <div class="copywrap">
+      <pre class="box" data-src="review.md">C. Study mode: in the panel, switch study on. Rare words are underlined and explained; Save keeps one; the options page lists it and exports TSV.</pre>
+      <div class="meta"><span class="count">145 karakter</span><button type="button" data-act="copy">Kopyala</button></div>
+    </div>
+  </div>
+</li>
+</ol>
+</section>
+
+<section id="gonder">
+<h2>6. Son denetim ve gönderme</h2>
+<p class="doc">Google belgesi: <a href="https://developer.chrome.com/docs/webstore/publish" target="_blank" rel="noopener">Publish · Submit your item, Deferred publishing option</a> · Kaynak: <a href="submit.md">submit.md</a> (Risks of rejection)</p>
+<ol class="rows">
+<li class="row" id="gonder-denetim" data-name="Son denetim">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Son denetim</span></div>
+    <p class="todo">Store listing, Privacy, Distribution ve Test instructions sekmelerinin kaydedildiğine ve panelin eksik alan göstermediğine bakın.</p>
+    <div class="note info">
+      <p><code>submit.md</code> dört ret riski sayıyor: telifli içerik kuralı, YouTube'un oynatıcı belirtecinin yeniden kullanılması, geniş izinler (yavaş, elle inceleme beklenir) ve anahtarsız test yolunun dar olması.</p>
+      <p>Aynı dosya, canlı oynatmada hiç çalışırken görülmeyen Netflix ve Disney+ betiklerini paketten çıkarmanın soruları azaltacağını yazıyor. Bu paketin manifesti ikisini de hâlâ içeriyor. Bu bir karar; paketi bu sayfa değiştirmez.</p>
+    </div>
+  </div>
+</li>
+<li class="row own" id="gonder-zaman" data-name="Yayımlama zamanı">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Onay penceresindeki kutu</span><span class="badge own">bunu siz seçin</span><span class="badge maybe">adı farklı olabilir</span></div>
+    <p class="todo">Kutu işaretliyse uzantı inceleme biter bitmez yayımlanır. İşareti kaldırırsanız inceleme bitince yayımlama düğmesine siz basarsınız; bunun için 30 gününüz olur, sonra gönderim taslağa döner.</p>
+    <p class="src">Hazırlık notlarında bu konuda bir karar yok.</p>
+  </div>
+</li>
+<li class="row" id="gonder-incelemeye" data-name="Submit for Review">
+  <label class="tick"><input type="checkbox">Bitti</label>
+  <div class="body">
+    <div class="field"><span class="fname">Submit for Review</span></div>
+    <p class="todo">Submit for Review düğmesine basın ve açılan pencerede onaylayın.</p>
+  </div>
+</li>
+</ol>
+</section>
+
+<section id="sonra" class="after">
+<h2>Gönderdikten sonra</h2>
+<p class="doc">Google belgeleri: <a href="https://developer.chrome.com/docs/webstore/review-process" target="_blank" rel="noopener">Chrome Web Store review process</a> · <a href="https://developer.chrome.com/docs/webstore/publish" target="_blank" rel="noopener">Publish</a> · <a href="https://developer.chrome.com/docs/webstore/images" target="_blank" rel="noopener">Supplying Images</a> · <a href="https://developer.chrome.com/docs/webstore/cws-dashboard-distribution" target="_blank" rel="noopener">Distribution</a></p>
+<ul>
+  <li><b>Süre:</b> Google'a göre incelemelerin çoğu birkaç günde biter, ama birkaç hafta sürebilir. Üç haftadan uzun beklerse Google geliştirici desteğine yazmanızı öneriyor. <code>submit.md</code> bu uzantının geniş izinleri yüzünden daha yavaş, elle bir inceleme bekliyor.</li>
+  <li><b>Durum:</b> Panelde uzantının satırında görünür. Yayımlamayı ertelediyseniz son tarih de orada yazar.</li>
+  <li><b>E-posta:</b> Ret ve kaldırma bildirimleri varsayılan olarak açıktır. Yayımlandı ya da yayıma hazır bildirimi için Account sayfasında bildirimleri açın.</li>
+  <li><b>Tanıtım görselleri</b> ayrıca incelenir; Store listing'de "Pending Review" görünür. Taslak öğelerde bu durum görünmez.</li>
+  <li><b>Herkese açmak:</b> Unlisted yayımlandıktan sonra Distribution sekmesinde Public'i seçersiniz. Google'a göre her görünürlük aynı kurallara ve aynı incelemeye tabidir.</li>
+</ul>
+</section>
+
+<footer>Bu sayfa <code>docs/store/yukleme.html</code>. Metinlerin kaynak dosyalarla aynı olduğunu <code>python3 docs/store/yukleme_denetle.py</code> denetler.</footer>
+</main>
+
+<script>
+(function () {
+  "use strict";
+  var KEY = document.body.dataset.store;
+  var state = {};
+  try { state = JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { state = {}; }
+  var rows = Array.prototype.slice.call(document.querySelectorAll(".row"));
+
+  function save() { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) {} }
+  function absPath(rel) { return decodeURIComponent(new URL(rel, location.href).pathname); }
+
+  function refresh() {
+    var done = 0, current = null;
+    rows.forEach(function (r) {
+      var d = !!state[r.id];
+      r.classList.toggle("done", d);
+      r.classList.remove("current");
+      r.querySelector(".tick input").checked = d;
+      if (d) done++; else if (!current) current = r;
+    });
+    if (current) current.classList.add("current");
+    document.getElementById("count").textContent = done + " / " + rows.length + " tamam";
+    document.querySelector(".bar span").style.width = (100 * done / rows.length) + "%";
+    var next = document.getElementById("next");
+    next.textContent = current ? "Sıradaki: " + current.dataset.name : "Hepsi tamam";
+    next.disabled = !current;
+    next.target_ = current;
+  }
+
+  rows.forEach(function (r) {
+    var cb = r.querySelector(".tick input");
+    cb.addEventListener("change", function () {
+      if (cb.checked) state[r.id] = 1; else delete state[r.id];
+      save(); refresh();
+    });
+  });
+
+  document.getElementById("next").addEventListener("click", function () {
+    if (this.target_) this.target_.scrollIntoView({ behavior: "smooth", block: "start" });
+  });
+  document.getElementById("reset").addEventListener("click", function () {
+    if (confirm("Bütün işaretler kaldırılsın mı?")) { state = {}; save(); refresh(); }
+  });
+
+  function copyText(text, btn) {
+    function fallback() {
+      var ta = document.createElement("textarea");
+      ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand("copy"); } finally { ta.remove(); }
+    }
+    var p = navigator.clipboard && navigator.clipboard.writeText
+      ? navigator.clipboard.writeText(text).catch(fallback)
+      : Promise.resolve(fallback());
+    return p.then(function () {
+      var old = btn.textContent;
+      btn.textContent = "Kopyalandı"; btn.classList.add("flash");
+      setTimeout(function () { btn.textContent = old; btn.classList.remove("flash"); }, 1400);
+    });
+  }
+
+  document.addEventListener("click", function (e) {
+    var btn = e.target.closest("button[data-act]");
+    if (!btn) return;
+    var act = btn.dataset.act;
+    if (act === "copy") {
+      copyText(btn.closest(".copywrap").querySelector("pre").textContent, btn);
+    } else if (act === "path") {
+      copyText(absPath(btn.closest("[data-rel]").dataset.rel), btn);
+    } else if (act === "compose") {
+      var row = btn.closest(".row");
+      var input = row.querySelector(".compose input");
+      var key = input.value.trim();
+      if (!key) { input.focus(); return; }
+      var pieces = row.querySelectorAll("pre.piece");
+      var text = pieces[0].textContent + key + (pieces[1] ? pieces[1].textContent : "");
+      copyText(text, btn).then(function () { input.value = ""; });
+    }
+  });
+
+  document.querySelectorAll("[data-rel]").forEach(function (el) {
+    var path = el.querySelector(".path");
+    if (path) path.textContent = absPath(el.dataset.rel);
+    var img = el.querySelector("img");
+    if (!img) return;
+    var dim = el.querySelector(".dim");
+    var want = el.dataset.size.split("x").map(Number);
+    function check() {
+      var w = img.naturalWidth, h = img.naturalHeight;
+      if (w === want[0] && h === want[1]) {
+        dim.textContent = w + " x " + h + " px, istenen ölçüde"; dim.className = "dim ok";
+      } else {
+        dim.textContent = w + " x " + h + " px; istenen " + want[0] + " x " + want[1]; dim.className = "dim bad";
+      }
+    }
+    img.addEventListener("error", function () { dim.textContent = "Dosya bulunamadı"; dim.className = "dim bad"; });
+    if (img.complete && img.naturalWidth) check(); else img.addEventListener("load", check);
+  });
+
+  refresh();
+})();
+</script>
+</body>
+</html>
