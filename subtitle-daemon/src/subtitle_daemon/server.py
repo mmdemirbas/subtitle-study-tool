@@ -1304,13 +1304,17 @@ class _Handler(BaseHTTPRequestHandler):
 
     def _send(self, status: HTTPStatus, payload: dict[str, Any]) -> None:
         raw = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(status)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(raw)))
-        self._cors_headers(self.headers.get("Origin"))
-        self.end_headers()
-        self.wfile.write(raw)
-        self._note_slow()
+        try:
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(raw)))
+            self._cors_headers(self.headers.get("Origin"))
+            self.end_headers()
+            self.wfile.write(raw)
+        finally:
+            # Also when the write fails: an answer slow enough to note is one
+            # the extension's three-second probe has already hung up on.
+            self._note_slow()
 
 
 def _count_decides(
