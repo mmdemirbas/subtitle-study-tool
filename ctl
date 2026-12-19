@@ -140,6 +140,23 @@ op_setup_whisper() { scripts/setup-whisper.sh "$@"; }
 
 op_setup_subgen() { subgen/setup.sh "$@"; }
 
+# What the board runs before a card goes to review: the contract, then ruff, the
+# daemon's pytest and the extension's worker tests (the browser tests need a
+# playwright-core path, so they stay by hand); it stops at the first failure. It runs
+# again inside one of the Mac's heavy-run slots, weight 1 (ajans
+# docs/project-contract.md#heavy-work); without ajans it runs ungated.
+op_verify() {
+	local heavy="$HOME/dev/mmdemirbas/ajans/scripts/heavy-run"
+	if [ -z "${AJANS_HEAVY_GATED:-}" ]; then
+		[ -x "$heavy" ] && exec "$heavy" --weight 1 -- ./ctl verify
+		echo "! $heavy is absent: verify runs without a heavy-run slot" >&2
+	fi
+	./ctl --check
+	./ctl check
+	./ctl test daemon
+	./ctl test extension
+}
+
 # >>> ajans runtime 5 >>>
 # Written by `ajans contract sync`; edits here are overwritten. The operations
 # are declared in ajans.toml and implemented above as op_<verb>[_<target>].

@@ -66,3 +66,7 @@ needs = ["network"]
 [operations."setup subgen"]
 summary = "subgen's virtual environment and requirements (needs ffmpeg)"
 needs = ["network"]
+
+# What the board runs before a card goes to review (ajans docs/project-contract.md).
+[operations.verify]
+summary = "The contract check, ruff, the daemon's and the extension's tests; stops at the first failure"
