@@ -157,18 +157,25 @@ else, and a player that binds letters of its own would fight them.
 | <kbd>⌘⇧S</kbd> | Find and attach subtitles |
 | <kbd>⌘⇧K</kbd> | Control panel |
 | <kbd>⌘⇧X</kbd> | Hide / show subtitles |
-| <kbd>G</kbd> / <kbd>H</kbd> | Shift subtitles 0.25s earlier / later |
-| <kbd>Shift</kbd> + <kbd>G</kbd> / <kbd>H</kbd> | Shift by 1s |
+| <kbd>B</kbd> / <kbd>N</kbd> | Shift subtitles 0.25s earlier / later |
+| <kbd>Shift</kbd> + <kbd>B</kbd> / <kbd>N</kbd> | Shift by 1s |
 | <kbd>T</kbd> / <kbd>Y</kbd> | Play this line again / skip to the next line |
-| <kbd>B</kbd> | Reset the offset |
+| <kbd>Q</kbd> | Reset the offset |
 | <kbd>P</kbd> | Control panel |
-| <kbd>V</kbd> | Hide / show subtitles |
-| <kbd>S</kbd> | Study mode |
-| <kbd>D</kbd> | Save the word in the study box |
+| <kbd>H</kbd> | Hide / show subtitles |
+| <kbd>U</kbd> | Study mode |
+| <kbd>E</kbd> | Save the word in the study box |
 
-<kbd>T</kbd> and <kbd>Y</kbd> sit directly above <kbd>G</kbd> and <kbd>H</kbd>,
-which is why they were picked: the pair below moves the subtitle against the
-film, the pair above moves the film itself, and both keep the same left-is-back,
+The letters are ones that YouTube, Netflix and the Video Speed Controller
+extension leave alone by default (YouTube's <kbd>T</kbd> for theatre mode is the
+one exception). The first set used <kbd>S</kbd>, <kbd>D</kbd>, <kbd>G</kbd> and
+<kbd>V</kbd>, which that extension uses to change the speed, so one press did two
+things. Bindings still on the first set are moved once; a key you chose yourself
+stays. Every key can be changed in the panel's Keys section.
+
+<kbd>T</kbd> and <kbd>Y</kbd> sit above <kbd>B</kbd> and <kbd>N</kbd>, in the same
+two finger columns: the pair below moves the subtitle against the film, the pair
+above moves the film itself, and both keep the same left-is-back,
 right-is-forward sense. <kbd>T</kbd> starts the line being spoken over — which is
 what you want after missing one — so it takes a second press to reach the line
 before. Both are also buttons on each subtitle's card in the panel.

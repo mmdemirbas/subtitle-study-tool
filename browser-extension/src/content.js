@@ -351,6 +351,9 @@
     },
   };
 
+  // 2: the defaults moved off the letters a speed extension and the sites bind.
+  const KEYS_VERSION = 2;
+
   const DEFAULT_SETTINGS = {
     background: 0.55,
     tracks: [
@@ -398,25 +401,42 @@
      * for a binding on the character: measured on this machine's layout,
      * Turkish Q, the key beside P types ğ and "[" needs a modifier the handler
      * deliberately refuses. A letter is on every Latin layout unmodified. */
-    /* T and Y sit directly above G and H, which is the whole reason they were
-     * picked. The pair below moves the subtitle against the film; the pair
-     * above moves the film itself, and both keep the same left-is-back,
-     * right-is-forward sense - so there is one thing to remember rather than
-     * four. They are letters, unmodified, present on every Latin layout, and
-     * neither Netflix, Prime nor Disney+ binds them. YouTube uses T for
-     * theatre mode: these win it while the shortcuts are on, and either can be
-     * rebound. */
+    /* Letters nobody else on the page is likely to want.
+     *
+     * The first set was G H B T Y P V S D, and four of those are the defaults
+     * of Video Speed Controller, the speed extension most people who change
+     * a film's speed have: S slower, D faster, G its preferred speed, V show
+     * its controller (src/utils/key-maps.js, read 2026-12-22). It does not
+     * stop a key it uses, so both ran on every press. Read out of the
+     * running log from 2026-11-30 to 12-21, on YouTube alone: 174 study mode
+     * toggles, 156 "No word to save yet" and nothing a reader would have
+     * pressed S or D for. Reported as "S is my slow-down key and it also
+     * toggles study mode".
+     *
+     * So the set avoids every letter bound by default by YouTube (k j l f m
+     * c i, t for theatre, o and w for caption styling, w a s d in a 360
+     * video), Netflix (f m s) and that extension (s d z x r g v m j). That
+     * leaves b e h n p q u y, and t, which YouTube's theatre mode loses while
+     * the shortcuts are on. T and Y step the film a line back and on; B and
+     * N, under them in the same two finger columns, move the subtitle earlier
+     * and later - left is back, right is forward, in both rows. H hides,
+     * P is the panel, U is study, E saves a word, and Q, out in the corner,
+     * resets the timing. Every one can be rebound. An installation still on
+     * the first set is moved once; see movedOffTakenKeys. */
     keys: {
-      earlier: "g",
-      later: "h",
-      reset: "b",
+      earlier: "b",
+      later: "n",
+      reset: "q",
       prevLine: "t",
       nextLine: "y",
       togglePanel: "p",
-      toggleOverlay: "v",
-      toggleStudy: "s",
-      saveWord: "d",
+      toggleOverlay: "h",
+      toggleStudy: "u",
+      saveWord: "e",
     },
+    /* Which set of defaults the bindings were last moved to. Below
+     * KEYS_VERSION, a binding still on the old default is moved once. */
+    keysVersion: KEYS_VERSION,
     /* Off until asked for.
      *
      * Nine single letters, unmodified, on a page that is somebody else's -
@@ -447,6 +467,33 @@
     Quote: "'", Comma: ",", Period: ".", Slash: "/", Minus: "-", Equal: "=",
     Space: " ", Backquote: "`",
   };
+
+  /* The first defaults, by binding, for an installation saved before the
+   * move. A binding still on one of these was never chosen, as far as can be
+   * told, and is moved to today's default; anything else was the reader's. */
+  const FIRST_KEYS = { earlier: "g", later: "h", reset: "b", toggleOverlay: "v", toggleStudy: "s", saveWord: "d" };
+
+  /* Each binding still on its first default goes to today's - unless the
+   * reader already holds that key for something else, in which case it stays
+   * where it was. Staying can itself leave its old key in the way of another
+   * binding's move (later stays on h, so the overlay cannot have h), so the
+   * check runs until nothing more has to stay. The set only shrinks, so it
+   * ends. */
+  function movedOffTakenKeys(keys) {
+    const moving = new Set(Object.keys(FIRST_KEYS).filter((name) => keys[name] === FIRST_KEYS[name]));
+    const keyOf = (name) => (moving.has(name) ? DEFAULT_SETTINGS.keys[name] : keys[name]);
+    for (let stayed = true; stayed; ) {
+      stayed = false;
+      for (const name of [...moving]) {
+        const wanted = DEFAULT_SETTINGS.keys[name];
+        if (Object.keys(keys).some((other) => other !== name && keyOf(other) === wanted)) {
+          moving.delete(name);
+          stayed = true;
+        }
+      }
+    }
+    return Object.fromEntries(Object.entries(keys).map(([name]) => [name, keyOf(name)]));
+  }
 
   function keyFromStored(value) {
     if (typeof value !== "string" || value === "") return "";
@@ -2477,11 +2524,17 @@
         Object.entries({ ...DEFAULT_SETTINGS.keys, ...(saved.keys || {}) })
           .map(([name, value]) => [name, keyFromStored(value)]),
       ),
+      keysVersion: KEYS_VERSION,
       tracks: DEFAULT_SETTINGS.tracks.map((base, slot) => ({
         ...base,
         ...(saved.tracks?.[slot] || {}),
       })),
     };
+
+    /* Once: the saved version is written with everything else on the next
+     * save, so a reader who puts S back on study afterwards keeps it. Until
+     * that save the move is made again on each load, to the same result. */
+    if (!(Number(saved.keysVersion) >= KEYS_VERSION)) next.keys = movedOffTakenKeys(next.keys);
 
     if (!saved.tracks) {
       const primary = next.tracks[PRIMARY];

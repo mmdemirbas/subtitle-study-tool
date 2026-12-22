@@ -7567,7 +7567,7 @@
          * reader who had spent a while placing the boxes and then rebound one
          * key by mistake lost the lot, from a button naming one thing. */
         window.__ssoApi.updateTrackSettings(0, { fontScale: 1.6, widthPercent: 44 });
-        window.__ssoApi.updateSettings({ background: 0.2, keys: { reset: "KeyQ" } });
+        window.__ssoApi.updateSettings({ background: 0.2, keys: { reset: "KeyW" } });
         await sleep(40);
 
         /* Through the button, not through the api. The defect was never in
@@ -7631,18 +7631,19 @@
         window.__ssoApi.updateSettings({ keysEnabled: true });
         await sleep(30);
         const start = window.__ssoApi.status().offsetMs;
+        const later = window.__ssoApi.defaults.keys.later;
         document.dispatchEvent(new KeyboardEvent("keydown",
           { key: "ğ", code: "BracketLeft", bubbles: true }));
         await sleep(50);
         if (window.__ssoApi.status().offsetMs !== start)
-          throw new Error("ğ nudged a subtitle bound to h");
+          throw new Error(`ğ nudged a subtitle bound to ${later}`);
 
-        // The key that types h, wherever it happens to sit.
+        // The key that types the binding, wherever it happens to sit.
         document.dispatchEvent(new KeyboardEvent("keydown",
-          { key: "h", code: "Semicolon", bubbles: true }));
+          { key: later, code: "Semicolon", bubbles: true }));
         await sleep(50);
         if (window.__ssoApi.status().offsetMs === start)
-          throw new Error("h did not nudge, whatever key it came from");
+          throw new Error(`${later} did not nudge, whatever key it came from`);
 
         // An old binding stored as a code is translated rather than left dead.
         window.__ssoApi.updateSettings({ keys: { later: "BracketRight" } });
@@ -7656,7 +7657,7 @@
         await sleep(30);
         const before = window.__ssoApi.status().offsetMs;
         document.dispatchEvent(new KeyboardEvent("keydown",
-          { key: "h", code: "KeyH", bubbles: true }));
+          { key: window.__ssoApi.defaults.keys.later, bubbles: true }));
         await sleep(50);
         if (window.__ssoApi.status().offsetMs !== before)
           throw new Error("the binding was unset and still fired");
@@ -7683,7 +7684,7 @@
         input.focus();
         const before = window.__ssoApi.status().offsetMs;
         input.dispatchEvent(new KeyboardEvent("keydown",
-          { key: "h", code: "KeyH", bubbles: true, composed: true }));
+          { key: window.__ssoApi.defaults.keys.later, bubbles: true, composed: true }));
         await sleep(50);
         if (window.__ssoApi.status().offsetMs !== before) throw new Error("typing changed the offset");
       });
@@ -13558,6 +13559,55 @@
           if (!shape?.includes("exp=xpe") || !shape.includes("pot")) throw new Error(`the list's shape reads ${JSON.stringify(shape)}`);
         } finally {
           await yt.gone();
+        }
+      });
+
+      check("bindings still on the first defaults move off the letters a speed extension uses, once", async () => {
+        /* S, D, G and V are Video Speed Controller's slower, faster, preferred
+         * speed and show-controller, and it does not stop a key it uses: on
+         * YouTube, three weeks of the log hold 174 study toggles and 156 "No
+         * word to save yet" nobody meant. */
+        const api = window.__ssoApi;
+        const was = api.status().settings;
+        const first = { earlier: "g", later: "h", reset: "b", prevLine: "t", nextLine: "y", togglePanel: "p", toggleOverlay: "v", toggleStudy: "s", saveWord: "d" };
+        const saved = (keys, version) => {
+          const settings = { ...was, keys };
+          if (version) settings.keysVersion = version;
+          else delete settings.keysVersion;
+          return settings;
+        };
+        const bound = () => api.status().settings.keys;
+        try {
+          for (const [name, key] of Object.entries(api.defaults.keys)) {
+            if ("sdgvzxrmjkflci".includes(key)) throw new Error(`${name} defaults to ${key}, which a speed extension or the site takes`);
+          }
+          // Saved before the move, with one binding the reader chose.
+          await chrome.storage.local.set({ "sso:settings": saved({ ...first, saveWord: "k" }) });
+          await sleep(60);
+          const moved = bound();
+          for (const [name, key] of Object.entries({ ...api.defaults.keys, saveWord: "k" })) {
+            if (moved[name] !== key) throw new Error(`${name} is ${moved[name]}, not ${key}: ${JSON.stringify(moved)}`);
+          }
+          if (api.status().settings.keysVersion !== 2) throw new Error(`version ${api.status().settings.keysVersion}`);
+
+          // A key the reader holds is not taken from them. N is theirs, so the
+          // later binding stays on H, and the hide binding, whose new key H is,
+          // stays on V. The rest move.
+          await chrome.storage.local.set({ "sso:settings": saved({ ...first, prevLine: "n" }) });
+          await sleep(60);
+          const kept = bound();
+          if (kept.prevLine !== "n" || kept.later !== "h" || kept.toggleOverlay !== "v") throw new Error(`kept ${JSON.stringify(kept)}`);
+          if (kept.toggleStudy !== api.defaults.keys.toggleStudy || kept.earlier !== api.defaults.keys.earlier) throw new Error(`did not move ${JSON.stringify(kept)}`);
+          const keys = Object.values(kept).filter(Boolean);
+          if (new Set(keys).size !== keys.length) throw new Error(`two bindings share a key: ${JSON.stringify(kept)}`);
+
+          // Once: S put back on study after the move is the reader's.
+          await chrome.storage.local.set({ "sso:settings": saved({ ...api.defaults.keys, toggleStudy: "s" }, 2) });
+          await sleep(60);
+          if (bound().toggleStudy !== "s") throw new Error(`a choice made after the move was moved again: ${bound().toggleStudy}`);
+        } finally {
+          await chrome.storage.local.set({ "sso:settings": was });
+          await sleep(60);
         }
       });
 
