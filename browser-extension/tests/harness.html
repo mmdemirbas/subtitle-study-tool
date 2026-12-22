@@ -9333,7 +9333,8 @@
         window.__ssoApi.resetKeys();
         await sleep(60);
         const key = cells[0].querySelector("button");
-        if (key.textContent !== "S") throw new Error(`the study binding reads "${key.textContent}"`);
+        const studyKey = window.__ssoApi.defaults.keys.toggleStudy.toUpperCase();
+        if (key.textContent !== studyKey) throw new Error(`the study binding reads "${key.textContent}", not "${studyKey}"`);
 
         // Rebinding: the button asks, content.js reads, the setting changes.
         key.click();
@@ -13183,12 +13184,13 @@
         try {
           const sheet = await openSettings();
           const first = sheet.querySelector(".sso-key");
-          await press(first, "h");
-          if (keys().earlier !== "h" || keys().later !== "")
+          const defaults = window.__ssoApi.defaults.keys;
+          await press(first, defaults.later);
+          if (keys().earlier !== defaults.later || keys().later !== "")
             throw new Error(`earlier "${keys().earlier}", later "${keys().later}"`);
           const said = () => sheet.querySelector(".sso-keys__taken")?.textContent || "";
           if (!said().includes("Subtitles later")) throw new Error(`it says "${said()}"`);
-          await press(first, "s");
+          await press(first, defaults.toggleStudy);
           if (keys().toggleStudy !== "") throw new Error("study's key is still on the same letter");
           if (!said().includes("Study mode")) throw new Error(`it says "${said()}"`);
           sheet.querySelector(".sso-icon--close").click();
