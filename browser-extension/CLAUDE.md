@@ -839,11 +839,11 @@ something the worker's plain GET did not send. A tabii `pageFetch` refusing
   language the video has no track in, the source track's URL with `tlang`.
   Wanted languages are the settings list, the ones last watched in and
   whatever the worker asks `sso:pageSubtitles` about. It ranks below every
-  real track. `src` tier as of 2026-11-28: read in yt-dlp and the player's own
-  script, never fetched with content here - a headless signed-out browser gets
-  empty caption files even for the player. The first real playback writes a
-  `pageFetch` line with the cue count or the HTTP status; YouTube answers 429
-  to translations it is limiting.
+  real track. `run` since 2026-12-22: in the running log from 11-30 to 12-21,
+  78 translated files were fetched with the video's token and every one had
+  lines (a headless signed-out browser gets empty files even for the player,
+  so it cannot be checked there). YouTube answers 429 to translations it is
+  limiting.
 - **No automatic search on sites of their users' own videos**
   (`USER_VIDEO_HOSTS` in `background.js`), or on pages this computer serves
   (`LOOPBACK_HOSTS`), unless the page states a film or an episode. From the log of 2026-11-11 to 11-28: 110 "could not find the other
@@ -911,8 +911,10 @@ something the worker's plain GET did not send. A tabii `pageFetch` refusing
   token arrives - so it says `no-pot` for a first video that was fetched with
   one, and `pot` for every later video of the page. This was read wrongly
   twice, on 11-29 and on 11-30, as YouTube refusing a valid token three times
-  in four. No file has been asked for with a token since the token became
-  the video's own, so whether any of it outlived that fix is not known.
+  in four. **Settled on 2026-12-22, by run:** from 11-30 to 12-21, with the
+  token the video's own, every file asked for with it came - automatic 155,
+  hand-written 28, translated 78 - and every one asked for without it was
+  empty (246). The 59 were another video's token.
   Three things are there to say: `pageFetch` carries `token` (yes or no,
   YouTube's files only); `playerCaptions` is the player's own caption request
   (status, size, how it was made, the names of its parameters, no values);

@@ -267,8 +267,9 @@ the player makes none, so the extension asks it for one (below). If a file
 still comes back empty the attach says so, and **turning the player's captions
 on once** is the thing to try. A file can also come back empty with a token on
 the request, and the panel says that apart: 59 times up to 28 November, when
-the token sent could be another video's, which YouTube refuses. Whether it
-still happens with the video's own is not known yet. Netflix and Disney+ are built from the sources of the
+the token sent could be another video's, which YouTube refuses. With the
+video's own token it has not happened: from 30 November to 21 December all 261
+files asked for that way came. Netflix and Disney+ are built from the sources of the
 extensions that download from them and wait on a playback nobody here can do.
 The ear for tabii and Disney+ reads a DASH or HLS manifest or an API answer
 naming subtitle files. On tabii and Disney+ the
@@ -293,8 +294,8 @@ Where the page carries only one of your two languages, that one comes from the
 page. YouTube gives its captions only to a player that has shown them, so on a
 video watched with captions off the extension has the player show them for a
 moment, hidden, and puts your caption setting back. On YouTube the other is YouTube's own automatic translation of it, in the
-same times, offered as *auto-translated* - read from YouTube's player and not
-yet confirmed on a live playback. Elsewhere the other is searched for as
+same times, offered as *auto-translated*; 78 of these were fetched with lines
+from 30 November to 21 December. Elsewhere the other is searched for as
 before, refused for the same reasons an ordinary attach would refuse it. Nothing
 is searched by itself on sites whose videos are their users' own (YouTube,
 Instagram, TikTok, X, Drive and the like): OpenSubtitles holds films and
