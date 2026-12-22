@@ -1488,6 +1488,14 @@
     }
     if (data.type === "primed") {
       primes.get(String(data.video || ""))?.done(Boolean(data.ok));
+      trace("primeCaptions", {
+        site,
+        titleId: String(data.video || ""),
+        ok: Boolean(data.ok),
+        viewer: data.viewer === true,
+        endedOn: typeof data.endedOn === "boolean" ? data.endedOn : null,
+        reloaded: data.reloaded === true,
+      });
       return;
     }
     if (data.type === "captionAnswer") {

@@ -13446,6 +13446,7 @@
         if (own()?.titleId !== video) throw new Error(`never listed: ${JSON.stringify(own())}`);
         return {
           seen,
+          player,
           stored: () => localStorage.getItem("yt-player-sticky-caption"),
           tell: (message) => new Promise((resolve) => {
             for (const listener of window.__listeners) listener(message, {}, resolve);
@@ -13496,20 +13497,35 @@
         }
       });
 
-      check("captions the viewer asks for while the player is being primed stay on", async () => {
+      check("a press on the caption key while the player is being primed is left as the viewer made it", async () => {
+        /* The caption button shows captions on while the prime runs - only the
+         * box is hidden - so a viewer who keeps them off presses to turn them
+         * off. That press was read as a wish for captions, they were switched
+         * back on behind it, and they stayed on for the next video. */
         const video = "primeMe0003";
         const yt = await youTubePlayer(video);
+        // YouTube's own handler for its caption key, which the stand-in lacks.
+        const youTubesOwn = (event) => { if (event.key === "c") yt.player.toggleSubtitles(); };
+        document.addEventListener("keydown", youTubesOwn);
         try {
-          const asking = yt.tell({ type: "sso:primeCaptions", titleId: video });
-          await sleep(40);
-          if (!yt.seen.on) throw new Error("the prime had not begun");
-          document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true }));
-          const answer = await Promise.race([asking, sleep(8000)]);
-          if (!answer?.ok) throw new Error(`answered ${JSON.stringify(answer)}`);
-          if (!yt.seen.on) throw new Error("switched off behind the viewer's press");
-          if (!/true/.test(yt.stored() || "")) throw new Error(`the stored choice was put back: ${yt.stored()}`);
+          const seen = await tracing(async () => {
+            const asking = yt.tell({ type: "sso:primeCaptions", titleId: video });
+            await sleep(40);
+            if (!yt.seen.on) throw new Error("the prime had not begun");
+            document.dispatchEvent(new KeyboardEvent("keydown", { key: "c", bubbles: true }));
+            const answer = await Promise.race([asking, sleep(8000)]);
+            if (!answer?.ok) throw new Error(`answered ${JSON.stringify(answer)}`);
+            await sleep(50);
+          });
+          if (yt.seen.on) throw new Error("switched back on behind the viewer's press");
+          if (yt.seen.toggles !== 2) throw new Error(`${yt.seen.toggles} toggles, where the prime's and the viewer's are all there should be`);
+          if (!/false/.test(yt.stored() || "")) throw new Error(`the stored choice reads ${yt.stored()}`);
           if (document.querySelector("style[data-sso-priming]")) throw new Error("the caption box is still hidden");
+          // And the log says how it ended, for the next time this is asked.
+          const line = seen.find((a) => a.kind === "primeCaptions")?.detail;
+          if (!line || line.viewer !== true || line.endedOn !== false || line.titleId !== video) throw new Error(`the log says ${JSON.stringify(line)}`);
         } finally {
+          document.removeEventListener("keydown", youTubesOwn);
           await yt.gone();
         }
       });

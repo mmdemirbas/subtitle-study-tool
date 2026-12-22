@@ -289,26 +289,38 @@
     return proofs.has(video);
   };
 
+  /* Answers how it ended as well as whether a token came: whether the viewer
+   * pressed during it and whether captions were on when it let go. A prime
+   * that left the player's captions on is the complaint this has had, and
+   * the log is where it shows. */
   const prime = async (video) => {
     const player = playerFor(video);
-    if (proofs.has(video) || !player) return proofs.has(video);
+    if (proofs.has(video) || !player) return { ok: proofs.has(video) };
     /* Captions on and no token: the player asked before this script could
      * hear it, which is what an extension installed under an open tab finds.
      * Told to reload them it asks again, and nothing the viewer set changes.
      * Measured 2026-11-30: one request, captions still on. */
     if (player.isSubtitlesOn()) {
       player.setOption?.("captions", "reload", true);
-      return proofArrives(video);
+      return { ok: await proofArrives(video), reloaded: true };
     }
     const saved = captionChoices();
     const hidden = document.createElement("style");
     hidden.dataset.ssoPriming = "";
     hidden.textContent = ".ytp-caption-window-container { visibility: hidden !important }";
     document.documentElement.append(hidden);
-    /* The viewer pressing for captions while this runs sees none, because the
-     * box is hidden, and would have them switched off again behind the press.
-     * A press of the caption key or button during it is a wish for captions,
-     * and is left standing. */
+    /* A press of the caption key or button while this runs is the viewer's,
+     * and whatever it did is left as it did it: no toggle after it, and the
+     * stored choice is the one their press wrote.
+     *
+     * It used to be read as a wish for captions, and they were switched back
+     * on behind it. But the caption BUTTON shows captions on while this runs
+     * - only the box is hidden - so a viewer who keeps them off presses it to
+     * turn them off, which is the opposite wish; and being on, they stayed on
+     * for the next video. In the running log from 2026-11-30 to 12-21, 2 of
+     * the 51 videos after a primed one began with captions already on. A
+     * viewer who pressed meaning "on" finds them off, and one more press does
+     * it - where the old reading overrode an "off" and kept overriding it. */
     let asked = false;
     const noteViewer = (event) => {
       if (event.type === "keydown" ? String(event.key).toLowerCase() === "c" : Boolean(event.target?.closest?.(".ytp-subtitles-button"))) asked = true;
@@ -321,15 +333,13 @@
     } finally {
       document.removeEventListener("keydown", noteViewer, true);
       document.removeEventListener("click", noteViewer, true);
-      if (asked) {
-        if (!player.isSubtitlesOn()) player.toggleSubtitles();
-      } else {
+      if (!asked) {
         if (player.isSubtitlesOn()) player.toggleSubtitles();
         restoreChoices(saved);
       }
       hidden.remove();
     }
-    return proofs.has(video);
+    return { ok: proofs.has(video), viewer: asked, endedOn: player.isSubtitlesOn() };
   };
 
   /* One prime per video at a time: two tracks fetched at once ask twice and
@@ -342,10 +352,10 @@
       const video = String(event.data.video || "");
       let going = priming.get(video);
       if (!going) {
-        going = prime(video).catch(() => false).finally(() => priming.delete(video));
+        going = prime(video).catch(() => ({ ok: false })).finally(() => priming.delete(video));
         priming.set(video, going);
       }
-      going.then((ok) => post({ type: "primed", video, ok }));
+      going.then((answer) => post({ type: "primed", video, ...answer }));
       return;
     }
     if (event.data.type !== "ask") return;

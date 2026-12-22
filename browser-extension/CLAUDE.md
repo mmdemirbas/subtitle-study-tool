@@ -663,8 +663,13 @@ for the last one, and a prime out for one video is not the answer for the
 next. Captions **already on** with no token heard - an extension installed
 under an open tab - are not switched: `setOption("captions", "reload", true)`
 makes the player ask again and changes nothing the viewer set. And a press of
-the caption key or button **while it runs** is the viewer asking for captions,
-so they are left on and the stored choice is not put back. Only an
+the caption key or button **while it runs** is the viewer's, and is left as it
+was made: no toggle after it, and the stored choice is the one it wrote. It
+was once read as a wish for captions and switched them back on - but the
+caption button shows captions on during the prime (only the box is hidden), so
+a viewer who keeps them off presses it to turn them OFF, and the old reading
+kept them on for the next video too. Each prime writes a `primeCaptions` line
+(`viewer`, `endedOn`, `reloaded`). Only an
 `/api/timedtext` file is primed for; an empty file from any other site asks
 no player for anything. Only when that fails does
 `page.js`'s "turn the player's own captions on once" reach the reader. `src/sites/netflix.js` wraps `JSON.parse`, because the manifest arrives
