@@ -180,6 +180,13 @@ right-is-forward sense. <kbd>T</kbd> starts the line being spoken over — which
 what you want after missing one — so it takes a second press to reach the line
 before. Both are also buttons on each subtitle's card in the panel.
 
+**Hiding the subtitles by hand turns them off on that site.** Whether with
+<kbd>⌘⇧S</kbd>, <kbd>⌘⇧X</kbd>, the popup or the hide key, the next video on that
+site does not put them up by itself, and the message says so. Press
+<kbd>⌘⇧S</kbd> again — on that video or a later one — and the site puts them up
+by itself again. The switch is also in the panel, as *Put subtitles on by
+themselves*.
+
 With two subtitles attached the nudge and line keys act on one of them, and the
 panel says which. Working it out from where the pointer happens to be resting
 would make the answer depend on something you are not looking at.

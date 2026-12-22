@@ -13611,6 +13611,43 @@
         }
       });
 
+      check("the hide key asks the worker about the site, and says what it answers", async () => {
+        /* Hidden by hand is the site switched off, wherever it was done; the
+         * worker keeps that switch and says what it did. */
+        const api = window.__ssoApi;
+        const toastOf = () =>
+          [...document.querySelectorAll("div")]
+            .find((d) => d.shadowRoot?.querySelector(".sso-toast"))
+            ?.shadowRoot.querySelector(".sso-toast").textContent || "";
+        const asked = [];
+        const was = window.__stubDaemon;
+        window.__stubDaemon = {
+          shownByHand: (args) => {
+            asked.push(args);
+            return { message: args.visible ? "Subtitles on - and on by themselves on this site again" : "Subtitles off - this site will not put them on by itself until you turn them on" };
+          },
+        };
+        await api.attach({ cues: CUES, label: "EN \u00b7 harness", fileId: 1, language: "en", slot: 0 });
+        api.updateSettings({ keysEnabled: true });
+        await sleep(30);
+        const press = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: api.defaults.keys.toggleOverlay, bubbles: true }));
+        try {
+          press();
+          for (let i = 0; i < 40 && !/will not put them on/.test(toastOf()); i++) await sleep(25);
+          if (api.status().visible !== false) throw new Error("not hidden");
+          if (asked[0]?.visible !== false) throw new Error(`the worker was asked ${JSON.stringify(asked)}`);
+          if (!/will not put them on/.test(toastOf())) throw new Error(`said "${toastOf()}"`);
+          press();
+          for (let i = 0; i < 40 && !/again/.test(toastOf()); i++) await sleep(25);
+          if (api.status().visible !== true || asked[1]?.visible !== true) throw new Error(`shown ${api.status().visible}, asked ${JSON.stringify(asked)}`);
+          if (!/again/.test(toastOf())) throw new Error(`said "${toastOf()}"`);
+        } finally {
+          window.__stubDaemon = was ?? null;
+          api.updateSettings({ keysEnabled: false });
+          api.setVisible(true);
+        }
+      });
+
       check("a subtitle being made is not put back once the reader takes it off", async () => {
         /* The follower used to attach its file into the slot it began in
          * whatever had happened there since - taken off, swapped, or the next

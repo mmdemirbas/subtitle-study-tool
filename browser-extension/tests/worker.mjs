@@ -96,6 +96,8 @@ const sentToTab = [];
 // happened rather than only that nothing threw.
 const injected = [];
 let tabStatusReply = { ok: true, hasVideo: true, attached: false };
+// What the frame's own visibility switch answers: flipped on every toggle, as there.
+let visibleNow = true;
 // What each frame says about the page. Replaced by the pageContext cases.
 let pageInfoReply = () => ({ ok: true });
 // What the page's own player was handed, with the URLs. Null is every page
@@ -256,6 +258,10 @@ globalThis.chrome = {
         return { ok: true, version: chrome.runtime.getManifest().version };
       }
       if (message.type === "sso:togglePanel" && panelRefused) return { ok: false };
+      if (message.type === "sso:toggleVisible") {
+        visibleNow = !visibleNow;
+        return { ok: true, visible: visibleNow };
+      }
       return { ok: true };
     },
   },
@@ -395,6 +401,73 @@ sentToTab.length = 0;
 const off = await ask({ type: "sso:programme", mark: "2400|Ep 4" }, sender);
 t("a new episode is ignored where it is off", off?.ok === false && !sentToTab.some(
   (m) => m.type === "sso:detach"), JSON.stringify(off));
+
+/* 3b. Hidden by hand is the site switched off; shown by hand, back on.
+ *
+ * Reported as "I turn them off, and on the next video they are on again". The
+ * find-or-toggle shortcut hid them for the programme on screen, and the next
+ * one's run attached - which shows what it attaches. On YouTube, 78 times off
+ * and 4 on in three weeks of the running log. */
+{
+  const here = "https://example.tv";
+  await ask({ type: "sso:daemon", op: "autoSiteSet", args: { enabled: true } }, sender);
+  tabStatusReply = { ok: true, hasVideo: true, attached: true, visible: true };
+  visibleNow = true;
+  sentToTab.length = 0;
+  await ask({ type: "sso:command", command: "auto-attach" }, sender);
+  t("hiding them with the shortcut switches the site off, and says so",
+    sites()[here] === false && toasts().some((m) => /will not put them on by itself/.test(m)),
+    JSON.stringify({ sites: sites(), toasts: toasts() }));
+
+  // The next programme: nothing is put up, and the last one's hidden lines go.
+  tabStatusReply = { ok: true, hasVideo: true, attached: true, visible: false };
+  sentToTab.length = 0;
+  const next = await ask({ type: "sso:programme", mark: "2400|Ep 4h" }, sender);
+  const dropped = sentToTab.find((m) => m.type === "sso:detach");
+  t("the next video puts nothing up, and takes the last one's hidden subtitles off",
+    next?.ok === false && Boolean(dropped?.message.automatic?.startedAt) && !sentToTab.some((m) => m.type === "sso:attach"),
+    sentToTab.map((m) => m.type).join(","));
+
+  // On screen on a site that puts up nothing by itself, they were put there by hand.
+  tabStatusReply = { ok: true, hasVideo: true, attached: true, visible: true };
+  sentToTab.length = 0;
+  await ask({ type: "sso:programme", mark: "2400|Ep 4i" }, sender);
+  t("subtitles on screen on such a site are left where the reader put them",
+    !sentToTab.some((m) => m.type === "sso:detach"), sentToTab.map((m) => m.type).join(","));
+
+  // The same shortcut with nothing attached finds subtitles and switches it back on.
+  // Against a daemon that is there and finds nothing, so the search costs no presence.
+  const answersWere = daemonAnswers;
+  daemonAnswers = (url) => {
+    if (url.endsWith("/health")) return { default_languages: ["en"] };
+    if (url.includes("/search")) return { used: { query: "Ep 4i" }, results: [] };
+    return null;
+  };
+  tabStatusReply = { ok: true, hasVideo: true, attached: false };
+  sentToTab.length = 0;
+  await ask({ type: "sso:command", command: "auto-attach" }, sender);
+  daemonAnswers = answersWere;
+  t("the shortcut pressed with nothing attached switches the site back on, and says so",
+    sites()[here] === true && toasts().some((m) => /on by themselves on this site again/.test(m)),
+    JSON.stringify({ sites: sites(), toasts: toasts() }));
+
+  // The in-page key, the popup and the hide shortcut come through one door.
+  const keyOff = await ask({ type: "sso:daemon", op: "shownByHand", args: { visible: false } }, sender);
+  const keyAgain = await ask({ type: "sso:daemon", op: "shownByHand", args: { visible: false } }, sender);
+  const keyOn = await ask({ type: "sso:daemon", op: "shownByHand", args: { visible: true } }, sender);
+  t("the in-page key switches the site the same way, and says the switch only when it moved",
+    /will not put them on by itself/.test(keyOff?.message || "") && keyAgain?.message === "Subtitles off" &&
+      /on by themselves on this site again/.test(keyOn?.message || "") && sites()[here] === true,
+    JSON.stringify({ keyOff, keyAgain, keyOn }));
+  tabStatusReply = { ok: true, hasVideo: true, attached: true, visible: true };
+  visibleNow = true;
+  sentToTab.length = 0;
+  await ask({ type: "sso:command", command: "toggle-overlay" }, sender);
+  t("and so does the hide shortcut", sites()[here] === false && toasts().some((m) => /will not put them on/.test(m)),
+    JSON.stringify({ sites: sites(), toasts: toasts() }));
+  await ask({ type: "sso:daemon", op: "autoSiteSet", args: { enabled: false } }, sender);
+  tabStatusReply = { ok: true, hasVideo: true, attached: false };
+}
 
 /* 4. Switched on, and the search comes back with nothing.
  *

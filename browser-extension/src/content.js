@@ -7206,8 +7206,13 @@
     } else if (isKey(typed, keys.reset)) {
       api.resetTiming();
     } else if (isKey(typed, keys.toggleOverlay)) {
-      api.setVisible(!seen.visible);
-      showToast(seen.visible ? "Subtitles hidden" : "Subtitles shown");
+      /* Hidden by hand is off on this site, as from the toolbar's shortcut:
+       * the worker keeps the site's switch and says what it did. Without an
+       * answer the plain sentence still goes up. */
+      const visible = !seen.visible;
+      api.setVisible(visible);
+      api.daemon("shownByHand", { visible }).then((answer) =>
+        showToast(answer?.message || (visible ? "Subtitles shown" : "Subtitles hidden")));
     } else if (isKey(typed, keys.toggleStudy)) {
       handled = Boolean(api.toggleStudy());
     } else if (isKey(typed, keys.saveWord)) {

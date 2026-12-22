@@ -969,6 +969,20 @@ of it, each with a worker case and a harness case that fail on the old code:
   filled by hand since, or after a programme change since (`chosenAt`,
   `programme.changedAt`), and `detach` leaves such a slot. One run per tab
   (`autoRuns`): a press while one works says "Still looking".
+- **Hidden by hand is the site switched off** (`shownByHand` in
+  `background.js`). The find-or-toggle shortcut, the hide shortcut, the popup
+  and the in-page key all come through it: hidden sets the site's
+  `sso:autoSites` entry to `false`, shown sets it back to `true`, and the
+  message says so only when the switch moved. It used to hide them for the
+  programme on screen only, and `attach()` shows what it attaches, so the
+  next video's automatic run put them back - on YouTube 78 hides and 4 shows
+  by the shortcut from 2026-11-30 to 12-21, reported as "I turn them off, and
+  on the next video they are on again". On a site that is off, a programme
+  change takes off subtitles that are hidden, since nothing is coming in
+  their place and the next press of the shortcut would otherwise show the
+  last video's lines; subtitles on screen there were put up by hand and
+  stay. The shortcut pressed with nothing attached on such a site switches it
+  back on as it searches.
 - **Both files are fetched at once**, the lead goes up first when both are
   in hand and holds the other back `LEAD_FIRST_MS` at most. A page's own file
   arriving after a download is never moved: the download is lined up against

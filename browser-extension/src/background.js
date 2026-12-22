@@ -266,9 +266,33 @@ async function setAutoSite(url, enabled) {
   const origin = originOf(url);
   if (!origin) return { origin: "", enabled: false, decided: false };
   const sites = await autoSites();
+  const was = sites[origin] === false ? "off" : sites[origin] === true ? "on" : "undecided";
   sites[origin] = Boolean(enabled);
   await chrome.storage.local.set({ [AUTO_SITES_KEY]: sites });
-  return { origin, enabled: Boolean(enabled), decided: true };
+  return { origin, enabled: Boolean(enabled), decided: true, was };
+}
+
+/* Subtitles hidden or shown by hand, from any of the ways to do it: the
+ * toolbar's find-or-toggle shortcut, the hide shortcut, the popup's button and
+ * the in-page key. Hidden by hand is the site switched off.
+ *
+ * It used to hide them for the programme on screen and no longer. The next
+ * video's automatic run attached again, and an attach shows what it attaches,
+ * so they were back with the next video. Read out of the running log from
+ * 2026-11-30 to 12-21, on YouTube: the find-or-toggle shortcut turned them off
+ * 78 times and on 4. Reported as "I turn them off, and on the next video they
+ * are on again". And on YouTube that run is also what has the player show its
+ * own captions for a moment (prime in sites/youtube.js), so it put the
+ * player's captions on as well. A switch that holds is the site's own,
+ * which the panel already had and nothing pressed ever reached.
+ *
+ * Shown again by hand is the site switched back on. Said either way when the
+ * site's switch moved, because a site that stops putting subtitles up by
+ * itself with nothing said reads as the tool being broken. */
+async function shownByHand(tab, visible) {
+  const { was } = await setAutoSite(tab?.url || "", visible);
+  if (visible) return was === "off" ? "Subtitles on - and on by themselves on this site again" : "Subtitles on";
+  return was === "off" ? "Subtitles off" : "Subtitles off - this site will not put them on by itself until you turn them on";
 }
 
 /* What the reader chose for a programme, by language.
@@ -391,7 +415,20 @@ async function onProgrammeChange(sender, mark, again = "") {
   handledProgramme.set(tab.id, mark);
 
   const site = await autoSiteState(tab.url);
-  if (site === "off") return { ok: false, reason: "off on this site" };
+  if (site === "off") {
+    /* Nothing is coming in their place, so subtitles the reader hid go with
+     * the programme they belonged to. Left attached, the next press of the
+     * find-or-toggle shortcut showed the last video's lines over this one.
+     * Only hidden ones: a subtitle on screen was put there by hand on a site
+     * that puts up nothing by itself, and a mark that moved for no reason
+     * must not take it away. A run gives way to the reader as always - what
+     * was chosen since this programme began stays. */
+    const status = await tabStatus(tab.id);
+    const hidden = Boolean(status?.attached) && status.visible === false;
+    if (hidden) await send(tab.id, status?.frameId ?? TOP_FRAME, { type: "sso:detach", automatic: { startedAt: since } });
+    trace.record("autoAttach", { skipped: "off on this site", detached: hidden });
+    return { ok: false, reason: "off on this site" };
+  }
 
   /* No hasVideo gate here any more, and it is removed as a hazard rather than
    * as the bug.
@@ -683,6 +720,11 @@ async function handleDaemonCall(op, args, sender) {
       if (!tab?.url) return { origin: "", enabled: false };
       return setAutoSite(tab.url, args.enabled);
     }
+    case "shownByHand": {
+      const tab = await tabToDiagnose(args.tabId, sender);
+      if (!tab?.url) return { message: "" };
+      return { message: await shownByHand(tab, Boolean(args.visible)) };
+    }
 
     case "sync":
       return syncNow();
@@ -881,6 +923,7 @@ async function runCommand(command) {
   } else if (command === "toggle-overlay") {
     const result = await send(tab.id, frameId, { type: "sso:toggleVisible" });
     if (!result?.ok) await notify(tab.id, frameId, "Nothing attached yet");
+    else await notify(tab.id, frameId, await shownByHand(tab, result.visible));
   } else if (command === "auto-attach") {
     // One shortcut, three states. With nothing attached it finds subtitles;
     // after that it toggles them off and on. Re-running the search on every
@@ -889,11 +932,13 @@ async function runCommand(command) {
     // that Chrome may never have registered.
     if (status?.attached) {
       const result = await send(tab.id, frameId, { type: "sso:toggleVisible" });
-      if (result?.ok) {
-        await notify(tab.id, frameId, result.visible ? "Subtitles on" : "Subtitles off");
-      }
+      if (result?.ok) await notify(tab.id, frameId, await shownByHand(tab, result.visible));
       return;
     }
+    /* The same key that turned them off turns them on, on a later video too:
+     * pressed with nothing attached on a site switched off that way, it
+     * finds subtitles for this video and switches the site back on. */
+    if ((await autoSiteState(tab.url)) === "off") await notify(tab.id, frameId, await shownByHand(tab, true));
     await autoAttach(tab, frameId, status);
   }
 }

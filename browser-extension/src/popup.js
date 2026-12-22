@@ -201,7 +201,18 @@ onClick(ui.panel, async () => {
 
 onClick(ui.toggle, async () => {
   const result = await send({ type: "sso:toggleVisible" });
-  if (result?.ok) ui.toggle.textContent = result.visible ? "Hide subtitles" : "Show subtitles";
+  if (!result?.ok) return;
+  ui.toggle.textContent = result.visible ? "Hide subtitles" : "Show subtitles";
+  /* Hidden by hand is the site switched off, as from the shortcut; the
+   * switch for this site sits just below and is drawn again to say so. */
+  const answer = await chrome.runtime
+    .sendMessage({ type: "sso:daemon", op: "shownByHand", args: { tabId: session.tab.id, visible: result.visible } })
+    .catch(() => null);
+  if (answer?.message) {
+    ui.diagnoseNote.hidden = false;
+    ui.diagnoseNote.textContent = answer.message;
+  }
+  await renderAutoSite();
 });
 
 /* Capture before opening the report, and stay open while it runs: the popup
